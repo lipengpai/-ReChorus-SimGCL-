@@ -10,7 +10,7 @@ import torch.nn.functional as F
 SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC_DIR))
 
-from models.general.LightGCN import LightGCN  # noqa: E402
+from models.general.LightGCN import LightGCN, graph_propagation  # noqa: E402
 from models.general.SimGCL import SimGCL  # noqa: E402
 
 
@@ -35,6 +35,7 @@ def common_args(**overrides):
         "emb_size": 8,
         "n_layers": 2,
         "cl_rate": 0.2,
+        "l2": 0.0,
         "temperature": 0.2,
         "eps": 0.1,
         "include_ego": 0,
@@ -100,8 +101,24 @@ class SimGCLTest(unittest.TestCase):
         normalized1 = F.normalize(view1, dim=-1)
         normalized2 = F.normalize(view2, dim=-1)
         logits = normalized1 @ normalized2.T / 0.3
-        expected = F.cross_entropy(logits, torch.arange(2))
+        expected = F.cross_entropy(logits, torch.arange(2), reduction="sum")
         self.assertTrue(torch.allclose(model.info_nce(view1, view2), expected))
+
+    def test_regularization_uses_propagated_positive_and_negative_embeddings(self):
+        model = SimGCL(common_args(l2=0.4, cl_rate=0.0), DummyCorpus())
+        feed = training_feed()
+        output = model(feed)
+        users, items = model.encoder()
+        triplets = zip(feed["user_id"], feed["item_id"])
+        expected_penalty = sum(
+            users[user].dot(users[user]) + items[pos].dot(items[pos]) + items[neg].dot(items[neg])
+            for user, (pos, neg) in triplets
+        ) / (2 * feed["batch_size"])
+        scores = output["prediction"]
+        bpr = F.softplus(scores[:, 1] - scores[:, 0]).mean()
+        self.assertTrue(torch.allclose(model.loss(output), bpr + 0.4 * expected_penalty))
+        optimizer = torch.optim.Adam(model.customize_parameters(), weight_decay=0.4)
+        self.assertEqual(optimizer.param_groups[0]["weight_decay"], 0.0)
 
     def test_duplicate_batch_nodes_are_contrasted_once(self):
         model = SimGCL(common_args(), DummyCorpus()).to("cpu")
@@ -118,6 +135,17 @@ class SimGCLTest(unittest.TestCase):
 
 
 class LightGCNCPUTest(unittest.TestCase):
+    def test_cpu_graph_propagation_matches_coo_forward_and_backward(self):
+        model = LightGCN(common_args(), DummyCorpus())
+        graph = model.encoder.sparse_norm_adj
+        embeddings = torch.randn(graph.shape[0], 3, requires_grad=True)
+        expected = torch.sparse.mm(graph, embeddings)
+        actual = graph_propagation(graph)(embeddings)
+        self.assertTrue(torch.allclose(actual, expected))
+        grad_expected, = torch.autograd.grad(expected.square().sum(), embeddings)
+        grad_actual, = torch.autograd.grad(actual.square().sum(), embeddings)
+        self.assertTrue(torch.allclose(grad_actual, grad_expected))
+
     def test_forward_and_backward_on_cpu(self):
         model = LightGCN(common_args(), DummyCorpus()).to("cpu")
         output = model(training_feed())

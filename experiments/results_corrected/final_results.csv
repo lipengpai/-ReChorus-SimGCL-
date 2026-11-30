@@ -1,0 +1,9 @@
+﻿dataset,model,configuration,dev_HR@10,dev_NDCG@10,dev_HR@20,dev_NDCG@20,test_HR@10,test_NDCG@10,test_HR@20,test_NDCG@20
+Grocery_Pilot,BPRMF,default comparison,0.116,0.0605,0.226,0.0882,0.11,0.0521,0.172,0.0673
+Grocery_Pilot,LightGCN,default comparison,0.152,0.0869,0.208,0.1012,0.126,0.0586,0.212,0.0801
+Grocery_Pilot,SimGCL-default,"cl_rate=0.2, include_ego=0",0.058,0.0313,0.132,0.0498,0.054,0.0245,0.142,0.0467
+ML_1M_Pilot,BPRMF,default comparison,0.4641,0.2604,0.6436,0.3058,0.4106,0.2205,0.6166,0.272
+ML_1M_Pilot,LightGCN,default comparison,0.469,0.26,0.6501,0.306,0.4158,0.2159,0.6075,0.2641
+ML_1M_Pilot,SimGCL-default,"cl_rate=0.2, include_ego=0",0.1615,0.0742,0.2936,0.1071,0.1412,0.0621,0.2655,0.0932
+Grocery_Pilot,SimGCL-tuned,"cl_rate=0.01, include_ego=0",0.138,0.0778,0.192,0.0916,0.118,0.0551,0.19,0.0728
+ML_1M_Pilot,SimGCL-tuned,"cl_rate=0.01, include_ego=1",0.4739,0.266,0.6468,0.3099,0.4184,0.2204,0.6321,0.2742

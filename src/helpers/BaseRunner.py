@@ -6,7 +6,7 @@ import random
 import torch
 import torch.nn as nn
 import logging
-import re
+from copy import deepcopy
 import numpy as np
 from time import time
 from tqdm import tqdm
@@ -23,7 +23,7 @@ class BaseRunner(object):
 		parser.add_argument('--epoch', type=int, default=200,
 							help='Number of epochs.')
 		parser.add_argument('--resume_epoch', type=int, default=0,
-							help='Last fully completed epoch when resuming training.')
+							help='Optional assertion for the saved resume epoch.')
 		parser.add_argument('--resume_state', type=str, default='',
 							help='Path to a full last-epoch checkpoint for exact resumption.')
 		parser.add_argument('--check_epoch', type=int, default=1,
@@ -122,13 +122,12 @@ class BaseRunner(object):
 			model.customize_parameters(), lr=self.learning_rate, weight_decay=self.l2)
 		return optimizer
 
-	def _save_resume_state(self, model, epoch, main_metric_results, dev_results):
-		if not self.resume_state:
-			return
+	def _save_resume_state(self, model, epoch, main_metric_results, dev_results, best_state):
 		utils.check_dir(self.resume_state)
 		state = {
 			'epoch': epoch,
 			'model_state': model.state_dict(),
+			'best_model_state': best_state,
 			'optimizer_state': model.optimizer.state_dict(),
 			'main_metric_results': main_metric_results,
 			'dev_results': dev_results,
@@ -136,76 +135,54 @@ class BaseRunner(object):
 			'python_rng_state': random.getstate(),
 			'torch_rng_state': torch.get_rng_state(),
 		}
-		if torch.cuda.is_available():
+		if model.device.type == 'cuda':
 			state['cuda_rng_state'] = torch.cuda.get_rng_state_all()
-		torch.save(state, self.resume_state)
+		temporary = self.resume_state + '.tmp'
+		torch.save(state, temporary)
+		os.replace(temporary, self.resume_state)
 
 	def _load_resume_state(self, model):
-		if not self.resume_state or not os.path.exists(self.resume_state):
-			return None
-		try:
-			state = torch.load(self.resume_state, map_location=model.device, weights_only=False)
-		except TypeError:  # PyTorch versions before the weights_only argument
-			state = torch.load(self.resume_state, map_location=model.device)
-		if int(state['epoch']) != self.resume_epoch:
-			raise ValueError(
-				'Resume checkpoint epoch %d does not match --resume_epoch %d.' %
-				(state['epoch'], self.resume_epoch)
-			)
+		# Full checkpoints contain Python and NumPy state. Load only trusted files.
+		state = torch.load(self.resume_state, map_location='cpu', weights_only=False)
+		epoch = int(state['epoch'])
+		if self.resume_epoch and epoch != self.resume_epoch:
+			raise ValueError('Resume checkpoint epoch %d does not match --resume_epoch %d.'
+							 % (epoch, self.resume_epoch))
+		if 'best_model_state' not in state:
+			raise ValueError('This checkpoint lacks the best model state. Start a new run.')
 		model.load_state_dict(state['model_state'])
 		model.optimizer = self._build_optimizer(model)
 		model.optimizer.load_state_dict(state['optimizer_state'])
-		for optimizer_state in model.optimizer.state.values():
-			for key, value in optimizer_state.items():
-				if torch.is_tensor(value):
-					optimizer_state[key] = value.to(model.device)
 		np.random.set_state(state['numpy_rng_state'])
 		random.setstate(state['python_rng_state'])
-		torch.set_rng_state(state['torch_rng_state'].cpu())
-		if torch.cuda.is_available() and 'cuda_rng_state' in state:
+		torch.set_rng_state(state['torch_rng_state'])
+		if model.device.type == 'cuda' and 'cuda_rng_state' in state:
 			torch.cuda.set_rng_state_all(state['cuda_rng_state'])
-		return state['main_metric_results'], state['dev_results']
+		return state['epoch'], state['main_metric_results'], state['dev_results'], state['best_model_state']
 
 	def train(self, data_dict: Dict[str, BaseModel.Dataset]):
 		model = data_dict['train'].model
-		main_metric_results, dev_results = list(), list()
+		start_epoch = 0
+		main_metric_results, dev_results = [], []
+		best_state = None
 		self._check_time(start=True)
-		if self.resume_epoch > 0:
-			restored = self._load_resume_state(model)
-			if restored is not None:
-				main_metric_results, dev_results = restored
-			else:
-				# Compatibility fallback for historical weight-only checkpoints.
-				with open(self.log_file, 'rb') as stream:
-					log_text = stream.read().decode('utf-8', errors='ignore')
-				history = {}
-				for epoch_text, metric_text in re.findall(
-						r'Epoch\s+(\d+)\s+.*?dev=\(([^\r\n)]+)\)', log_text):
-					result = {}
-					for pair in metric_text.split(','):
-						key, value = pair.strip().split(':')
-						result[key] = float(value)
-					history[int(epoch_text)] = result
-				for completed_epoch in range(1, self.resume_epoch + 1):
-					if completed_epoch in history:
-						dev_results.append(history[completed_epoch])
-						main_metric_results.append(history[completed_epoch][self.main_metric])
-				if not main_metric_results:
-					dev_result = self.evaluate(data_dict['dev'], [self.main_topk], self.metrics)
-					dev_results.append(dev_result)
-					main_metric_results.append(dev_result[self.main_metric])
-			logging.info('Resume training after epoch %d with %d validation records.' % (
-				self.resume_epoch, len(main_metric_results)))
+		if self.resume_state and os.path.isfile(self.resume_state):
+			start_epoch, main_metric_results, dev_results, best_state = self._load_resume_state(model)
+			logging.info('Resume training after epoch %d.', start_epoch)
+		elif self.resume_epoch:
+			raise FileNotFoundError('Exact resumption requires an existing --resume_state checkpoint.')
 		try:
-			for epoch in range(self.resume_epoch, self.epoch):
+			for epoch in range(start_epoch, self.epoch):
+				if self.eval_termination(main_metric_results):
+					logging.info("Early stop at %d based on dev result." % epoch)
+					break
 				# Fit
 				self._check_time()
 				gc.collect()
 				torch.cuda.empty_cache()
 				loss = self.fit(data_dict['train'], epoch=epoch + 1)
-				if np.isnan(loss):
-					logging.info("Loss is Nan. Stop training at %d."%(epoch+1))
-					break
+				if not np.isfinite(loss):
+					raise FloatingPointError("Non-finite training loss at epoch %d." % (epoch + 1))
 				training_time = self._check_time()
 
 				# Observe selected tensors
@@ -226,21 +203,27 @@ class BaseRunner(object):
 				testing_time = self._check_time()
 				logging_str += ' [{:<.1f} s]'.format(testing_time)
 
-				# Save model and early stop
-				if max(main_metric_results) == main_metric_results[-1] or \
-						(hasattr(model, 'stage') and model.stage == 1):
-					model.save_model()
+				# Equal scores keep the first best checkpoint.
+				if (main_metric_results.index(max(main_metric_results)) == epoch
+						or getattr(model, 'stage', None) == 1):
+					if self.resume_state:
+						best_state = deepcopy(model.state_dict())
+					else:
+						model.save_model()
 					logging_str += ' *'
+				if self.resume_state:
+					self._save_resume_state(
+						model, epoch + 1, main_metric_results, dev_results, best_state
+					)
 				logging.info(logging_str)
-				self._save_resume_state(
-					model, epoch + 1, main_metric_results, dev_results
-				)
 
-				if self.early_stop > 0 and self.eval_termination(main_metric_results):
+				if self.eval_termination(main_metric_results):
 					logging.info("Early stop at %d based on dev result." % (epoch + 1))
 					break
 
 		except KeyboardInterrupt:
+			if self.resume_state:
+				raise
 			logging.info("Early stop manually")
 			exit_here = input("Exit completely without evaluation? (y/n) (default n):")
 			if exit_here.lower().startswith('y'):
@@ -251,7 +234,11 @@ class BaseRunner(object):
 		best_epoch = main_metric_results.index(max(main_metric_results))
 		logging.info(os.linesep + "Best Iter(dev)={:>5}\t dev=({}) [{:<.1f} s] ".format(
 			best_epoch + 1, utils.format_metric(dev_results[best_epoch]), self.time[1] - self.time[0]))
-		model.load_model()
+		if self.resume_state:
+			model.load_state_dict(best_state)
+			model.save_model()
+		else:
+			model.load_model()
 
 	def fit(self, dataset: BaseModel.Dataset, epoch=-1) -> float:
 		model = dataset.model
@@ -290,11 +277,10 @@ class BaseRunner(object):
 		return np.mean(loss_lst).item()
 
 	def eval_termination(self, criterion: List[float]) -> bool:
-		if len(criterion) > self.early_stop and utils.non_increasing(criterion[-self.early_stop:]):
-			return True
-		elif len(criterion) - criterion.index(max(criterion)) > self.early_stop:
-			return True
-		return False
+		if self.early_stop <= 0 or not criterion:
+			return False
+		best_epoch = criterion.index(max(criterion))
+		return len(criterion) - 1 - best_epoch >= self.early_stop
 
 	def evaluate(self, dataset: BaseModel.Dataset, topks: list, metrics: list) -> Dict[str, float]:
 		"""
@@ -304,6 +290,7 @@ class BaseRunner(object):
 		predictions = self.predict(dataset)
 		return self.evaluate_method(predictions, topks, metrics)
 
+	@torch.no_grad()
 	def predict(self, dataset: BaseModel.Dataset, save_prediction: bool = False) -> np.ndarray:
 		"""
 		The returned prediction is a 2D-array, each row corresponds to all the candidates,

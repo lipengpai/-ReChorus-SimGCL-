@@ -15,7 +15,7 @@ import torch.nn.functional as F
 import numpy as np
 
 from models.BaseModel import GeneralModel
-from models.general.LightGCN import LightGCNBase
+from models.general.LightGCN import LightGCNBase, graph_propagation
 
 
 class SimGCL(GeneralModel):
@@ -44,6 +44,7 @@ class SimGCL(GeneralModel):
         self.emb_size = args.emb_size
         self.n_layers = args.n_layers
         self.cl_rate = args.cl_rate
+        self.l2 = args.l2
         self.temperature = args.temperature
         self.eps = args.eps
         self.include_ego = bool(args.include_ego)
@@ -72,6 +73,7 @@ class SimGCL(GeneralModel):
             unique_users = torch.unique(users)
             unique_items = torch.unique(feed_dict['pos_item_id'])
             output.update({
+                'batch_l2': (user_e.square().sum() + item_e.square().sum()) / (2 * users.numel()),
                 'user_view1': user_view1[unique_users],
                 'user_view2': user_view2[unique_users],
                 'item_view1': item_view1[unique_items],
@@ -79,18 +81,28 @@ class SimGCL(GeneralModel):
             })
         return output
 
+    def customize_parameters(self):
+        # QRec regularizes only the propagated embeddings used in the batch.
+        return [{'params': self.parameters(), 'weight_decay': 0.0}]
+
     def loss(self, output):
-        rec_loss = super().loss(output)
+        prediction = output['prediction']
+        if prediction.shape[1] == 2:
+            rec_loss = F.softplus(prediction[:, 1] - prediction[:, 0]).mean()
+        else:
+            rec_loss = super().loss(output)
         user_cl = self.info_nce(output['user_view1'], output['user_view2'])
         item_cl = self.info_nce(output['item_view1'], output['item_view2'])
-        return rec_loss + self.cl_rate * (user_cl + item_cl)
+        # Divide all terms in the QRec objective by the interaction batch size.
+        cl_loss = (user_cl + item_cl) / prediction.shape[0]
+        return rec_loss + self.cl_rate * cl_loss + self.l2 * output['batch_l2']
 
     def info_nce(self, view1, view2):
         view1 = F.normalize(view1, dim=-1)
         view2 = F.normalize(view2, dim=-1)
         logits = torch.matmul(view1, view2.transpose(0, 1)) / self.temperature
         labels = torch.arange(logits.shape[0], device=logits.device)
-        return F.cross_entropy(logits, labels)
+        return F.cross_entropy(logits, labels, reduction='sum')
 
     class Dataset(GeneralModel.Dataset):
         def _get_feed_dict(self, index):
@@ -125,8 +137,9 @@ class SimGCLEncoder(nn.Module):
     def forward(self, perturbed=False):
         ego = torch.cat([self.user_emb, self.item_emb], dim=0)
         layer_embeddings = [ego] if self.include_ego else []
+        propagate = graph_propagation(self.sparse_norm_adj)
         for _ in range(self.n_layers):
-            ego = torch.sparse.mm(self.sparse_norm_adj, ego)
+            ego = propagate(ego)
             if perturbed:
                 random_noise = F.normalize(torch.rand_like(ego), dim=-1)
                 ego = ego + torch.sign(ego) * random_noise * self.eps

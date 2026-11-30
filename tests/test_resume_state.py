@@ -1,9 +1,11 @@
+from copy import deepcopy
 import random
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -31,7 +33,7 @@ def runner_args(temp: Path):
     return SimpleNamespace(
         train=1,
         epoch=3,
-        resume_epoch=1,
+        resume_epoch=0,
         resume_state=str(temp / "resume.pt"),
         check_epoch=1,
         test_epoch=-1,
@@ -67,7 +69,7 @@ class ResumeStateTest(unittest.TestCase):
             random.seed(12)
             torch.manual_seed(13)
             runner._save_resume_state(
-                model, 1, [0.25], [{"NDCG@20": 0.25}]
+                model, 1, [0.25], [{"NDCG@20": 0.25}], deepcopy(model.state_dict())
             )
             expected_np = np.random.rand()
             expected_py = random.random()
@@ -80,7 +82,9 @@ class ResumeStateTest(unittest.TestCase):
             random.seed(99)
             torch.manual_seed(99)
 
-            main_history, dev_history = runner._load_resume_state(model)
+            epoch, main_history, dev_history, best = runner._load_resume_state(model)
+            self.assertEqual(epoch, 1)
+            self.assertTrue(torch.equal(best["linear.weight"], saved_weight))
             self.assertTrue(torch.allclose(model.linear.weight, saved_weight))
             self.assertTrue(model.optimizer.state)
             self.assertEqual(main_history, [0.25])
@@ -88,6 +92,32 @@ class ResumeStateTest(unittest.TestCase):
             self.assertAlmostEqual(np.random.rand(), expected_np)
             self.assertAlmostEqual(random.random(), expected_py)
             self.assertTrue(torch.allclose(torch.rand(1), expected_torch))
+
+
+    def test_interrupted_save_keeps_the_previous_checkpoint(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            runner = BaseRunner(runner_args(Path(temp_dir)))
+            model = TinyModel()
+            model.optimizer = runner._build_optimizer(model)
+            best = deepcopy(model.state_dict())
+            runner._save_resume_state(model, 1, [0.25], [{}], best)
+            Path(runner.log_file).write_text("Epoch 2 loss=1\n", encoding="utf-8")
+
+            def interrupted_save(state, path):
+                Path(path).write_bytes(b"incomplete checkpoint")
+                raise OSError("interrupted")
+
+            with patch("helpers.BaseRunner.torch.save", side_effect=interrupted_save):
+                with self.assertRaises(OSError):
+                    runner._save_resume_state(model, 2, [0.25, 0.2], [{}, {}], best)
+            self.assertEqual(runner._load_resume_state(model)[0], 1)
+
+    def test_patience_waits_for_five_epochs_without_improvement(self):
+        runner = BaseRunner(runner_args(Path("unused")))
+        scores = [0.1, 0.2, 0.3, 0.4, 0.5, 0.49, 0.48, 0.47, 0.46]
+        self.assertFalse(runner.eval_termination(scores))
+        self.assertTrue(runner.eval_termination(scores + [0.5]))
+        self.assertFalse(runner.eval_termination(scores + [0.51]))
 
 
 if __name__ == "__main__":

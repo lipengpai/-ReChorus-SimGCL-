@@ -1,0 +1,79 @@
+INFO:root:Namespace(model_name='LightGCN', model_mode='')
+INFO:root:--------------------------------------------- BEGIN: 2026-11-24 15:14:06 ---------------------------------------------
+INFO:root:
+
+===========================================
+
+ Arguments          | Values
+
+===========================================
+
+ batch_size         | 2048
+
+ cache_corpus       | 0
+
+ data_appendix      |
+
+ dataset            | Grocery_and_Gourm...
+
+ dropout            | 0
+
+ early_stop         | 5
+
+ emb_size           | 64
+
+ epoch              | 200
+
+ eval_batch_size    | 512
+
+ gpu                |
+
+ l2                 | 0.0001
+
+ lr                 | 0.001
+
+ main_metric        | NDCG@20
+
+ n_layers           | 3
+
+ num_neg            | 1
+
+ num_workers        | 0
+
+ optimizer          | Adam
+
+ random_seed        | 2026
+
+ resume_epoch       | 0
+
+ save_final_results | 0
+
+ test_all           | 0
+
+ topk               | 10,20
+
+===========================================
+INFO:root:Device: cpu
+INFO:root:Reading data from "./data", dataset = "Grocery_and_Gourmet_Food"
+INFO:root:Counting dataset statistics...
+INFO:root:"# user": 14681, "# item": 8713, "# entry": 151254
+INFO:root:#params: 1497344
+INFO:root:LightGCN(
+  (encoder): LGCNEncoder(
+    (embedding_dict): ParameterDict(
+        (item_emb): Parameter containing: [torch.FloatTensor of size 8714x64]
+        (user_emb): Parameter containing: [torch.FloatTensor of size 14682x64]
+    )
+  )
+)
+INFO:root:Test Before Training: (HR@10:0.1004,NDCG@10:0.0455,HR@20:0.2010,NDCG@20:0.0706)
+INFO:root:Load model from ./experiments\results_full_cpu_corrected\runs\Grocery_and_Gourmet_Food\LightGCN\d9c773c719d737f2\best.pt
+INFO:root:
+
+Dev  After Training: (HR@10:0.3267,NDCG@10:0.1679,HR@20:0.4365,NDCG@20:0.1955)
+INFO:root:
+
+Test After Training: (HR@10:0.3065,NDCG@10:0.1461,HR@20:0.4154,NDCG@20:0.1737)
+INFO:root:
+
+--------------------------------------------- END: 2026-11-24 15:14:23 ---------------------------------------------

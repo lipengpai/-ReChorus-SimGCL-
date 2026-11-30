@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import re
 from pathlib import Path
@@ -10,7 +11,7 @@ import pandas as pd
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RESULTS = ROOT / "experiments" / "results"
+RESULTS = ROOT / "experiments" / "results_corrected"
 DATASETS = ["Grocery_Pilot", "ML_1M_Pilot"]
 
 
@@ -26,10 +27,15 @@ def parse_split(log_path: Path, split: str) -> dict[str, float]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-dir", type=Path, default=RESULTS)
+    parser.add_argument("--seed", type=int, default=2026)
+    args = parser.parse_args()
+    results = args.output_dir
     rows = []
     for dataset in DATASETS:
         for model in ("BPRMF", "LightGCN"):
-            log_path = RESULTS / "logs" / dataset / f"{model}_seed2026.txt"
+            log_path = results / "logs" / dataset / f"{model}_seed{args.seed}.txt"
             dev, test = parse_split(log_path, "Dev"), parse_split(log_path, "Test")
             rows.append({
                 "dataset": dataset, "model": model, "configuration": "default comparison",
@@ -37,7 +43,7 @@ def main() -> None:
                 **{f"test_{key}": value for key, value in test.items()},
             })
 
-        default_log = RESULTS / "logs" / dataset / "SimGCL_seed2026.txt"
+        default_log = results / "logs" / dataset / f"SimGCL_seed{args.seed}.txt"
         default_dev, default_test = parse_split(default_log, "Dev"), parse_split(default_log, "Test")
         rows.append({
             "dataset": dataset, "model": "SimGCL-default",
@@ -46,7 +52,12 @@ def main() -> None:
             **{f"test_{key}": value for key, value in default_test.items()},
         })
 
-    tuning = pd.read_csv(RESULTS / "simgcl_tuning.csv")
+    tuning_path = results / f"simgcl_tuning_seed{args.seed}.csv"
+    historical_tuning = results / "simgcl_tuning.csv"
+    if not tuning_path.is_file() and historical_tuning.is_file():
+        tuning_path = historical_tuning
+    tuning = pd.read_csv(tuning_path)
+    tuning = tuning[tuning.seed == args.seed]
     for dataset in DATASETS:
         subset = tuning[tuning.dataset == dataset]
         selected = subset.loc[subset["dev_NDCG@20"].idxmax()]
@@ -61,7 +72,7 @@ def main() -> None:
         "dev_HR@10", "dev_NDCG@10", "dev_HR@20", "dev_NDCG@20",
         "test_HR@10", "test_NDCG@10", "test_HR@20", "test_NDCG@20",
     ]
-    output = RESULTS / "final_results.csv"
+    output = results / "final_results.csv"
     with output.open("w", newline="", encoding="utf-8-sig") as stream:
         writer = csv.DictWriter(stream, fieldnames=fieldnames)
         writer.writeheader()

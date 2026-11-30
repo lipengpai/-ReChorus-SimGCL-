@@ -7,7 +7,7 @@
 文件说明：
 
 - `main.tex`：最终 LaTeX 源文件；
-- `实验报告_最终版.pdf`：已编译的 14 页报告；
+- `论文.pdf`：已编译的课程实验报告；
 - `fig1_rechorus_pipeline.png`：ReChorus 统一实验流程；
 - `fig2_experiment_process.png`：实验执行与中断审计流程；
 - `fig3_early_stop_curve.png`：SimGCL 早停曲线；

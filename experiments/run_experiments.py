@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-RESULTS = ROOT / "experiments" / "results"
+RESULTS = ROOT / "experiments" / "results_corrected"
 
 MODEL_ARGS = {
     "BPRMF": ["--emb_size", "32"],
@@ -39,32 +39,32 @@ def parse_final_metrics(log_path: Path) -> dict[str, float]:
     return metrics
 
 
-def write_results(rows: list[dict]) -> None:
-    RESULTS.mkdir(parents=True, exist_ok=True)
+def write_results(results: Path, rows: list[dict]) -> None:
+    results.mkdir(parents=True, exist_ok=True)
     fields = ["dataset", "model", "seed", "epochs", "seconds", "HR@10", "NDCG@10", "HR@20", "NDCG@20"]
-    with (RESULTS / "results.csv").open("w", newline="", encoding="utf-8-sig") as stream:
+    with (results / "results.csv").open("w", newline="", encoding="utf-8-sig") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         writer.writerows(rows)
 
 
-def read_results() -> list[dict]:
-    path = RESULTS / "results.csv"
+def read_results(results: Path) -> list[dict]:
+    path = results / "results.csv"
     if not path.exists():
         return []
     with path.open("r", newline="", encoding="utf-8-sig") as stream:
         return list(csv.DictReader(stream))
 
 
-def run_one(dataset: str, model: str, epochs: int, seed: int, batch_size: int) -> dict:
-    log_path = RESULTS / "logs" / dataset / f"{model}_seed{seed}.txt"
-    model_path = RESULTS / "models" / dataset / f"{model}_seed{seed}.pt"
+def run_one(results: Path, dataset: str, model: str, epochs: int, seed: int, batch_size: int) -> dict:
+    log_path = results / "logs" / dataset / f"{model}_seed{seed}.txt"
+    model_path = results / "models" / dataset / f"{model}_seed{seed}.pt"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     model_path.parent.mkdir(parents=True, exist_ok=True)
 
     command = [
         sys.executable, "main.py", "--model_name", model,
-        "--dataset", dataset, "--path", "../data",
+        "--dataset", dataset, "--path", "../data", "--gpu", "", "--cache_corpus", "0",
         "--lr", "0.001", "--l2", "0.0001",
         "--batch_size", str(batch_size), "--eval_batch_size", "1024",
         "--epoch", str(epochs), "--early_stop", "3",
@@ -95,21 +95,23 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--batch-size", type=int, default=1024)
+    parser.add_argument("--output-dir", type=Path, default=RESULTS)
     return parser.parse_args()
 
 
 if __name__ == "__main__":
     args = parse_args()
-    rows = read_results()
+    results = args.output_dir.resolve()
+    rows = read_results(results)
     for dataset in args.datasets:
         for model in args.models:
             print(f"\n=== {dataset} / {model} ===", flush=True)
-            row = run_one(dataset, model, args.epochs, args.seed, args.batch_size)
+            row = run_one(results, dataset, model, args.epochs, args.seed, args.batch_size)
             rows = [existing for existing in rows if not (
                 existing["dataset"] == dataset
                 and existing["model"] == model
                 and str(existing["seed"]) == str(args.seed)
             )]
             rows.append(row)
-            write_results(rows)
+            write_results(results, rows)
             print(row, flush=True)

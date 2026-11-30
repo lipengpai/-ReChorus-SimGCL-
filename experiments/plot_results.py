@@ -1,5 +1,6 @@
 """Create the compact comparison figure used in the experiment report."""
 
+import argparse
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -8,8 +9,11 @@ import pandas as pd
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RESULTS = ROOT / "experiments" / "results"
-data = pd.read_csv(RESULTS / "final_results.csv")
+RESULTS = ROOT / "experiments" / "results_corrected"
+parser = argparse.ArgumentParser()
+parser.add_argument("--output-dir", type=Path, default=RESULTS)
+results = parser.parse_args().output_dir
+data = pd.read_csv(results / "final_results.csv")
 data = data[data.model.isin(["BPRMF", "LightGCN", "SimGCL-tuned"])].copy()
 
 model_order = ["BPRMF", "LightGCN", "SimGCL-tuned"]
@@ -33,4 +37,4 @@ for axis, dataset in zip(axes, dataset_order):
 axes[0].set_ylabel("Metric value")
 axes[1].legend(loc="upper right")
 fig.suptitle("CPU pilot comparison (one positive + 99 negatives)")
-fig.savefig(RESULTS / "comparison.png", dpi=180)
+fig.savefig(results / "comparison.png", dpi=180)

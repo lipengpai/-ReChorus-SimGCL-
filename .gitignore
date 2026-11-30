@@ -17,3 +17,7 @@ data/Grocery_Pilot/
 data/ML_1M_Pilot/
 data/ML_1MTOPK/
 data/MovieLens_1M/raw/
+
+experiments/results_corrected/
+experiments/results_full_cpu_corrected/
+experiments/results_full_cpu_corrected_preliminary/

@@ -10,6 +10,27 @@ import scipy.sparse as sp
 from models.BaseModel import GeneralModel
 from models.BaseImpressionModel import ImpressionModel
 
+class _SymmetricGraphMM(torch.autograd.Function):
+	@staticmethod
+	def forward(ctx, graph, embeddings):
+		ctx.save_for_backward(graph)
+		return torch.sparse.mm(graph, embeddings)
+
+	@staticmethod
+	def backward(ctx, grad_output):
+		graph, = ctx.saved_tensors
+		# The graph is fixed and symmetric, so multiplying by its transpose
+		# gives the same result. Reuse CSR instead of rebuilding the transpose.
+		return None, torch.sparse.mm(graph, grad_output.contiguous())
+
+
+def graph_propagation(graph):
+	if graph.device.type == 'cpu':
+		graph = graph.to_sparse_csr()
+		return lambda embeddings: _SymmetricGraphMM.apply(graph, embeddings)
+	return lambda embeddings: torch.sparse.mm(graph, embeddings)
+
+
 class LightGCNBase(object):
 	@staticmethod
 	def parse_model_args(parser):
@@ -140,9 +161,10 @@ class LGCNEncoder(nn.Module):
 	def forward(self, users, items):
 		ego_embeddings = torch.cat([self.embedding_dict['user_emb'], self.embedding_dict['item_emb']], 0)
 		all_embeddings = [ego_embeddings]
+		propagate = graph_propagation(self.sparse_norm_adj)
 
 		for k in range(len(self.layers)):
-			ego_embeddings = torch.sparse.mm(self.sparse_norm_adj, ego_embeddings)
+			ego_embeddings = propagate(ego_embeddings)
 			all_embeddings += [ego_embeddings]
 
 		all_embeddings = torch.stack(all_embeddings, dim=1)

@@ -1,0 +1,96 @@
+INFO:root:Namespace(model_name='SimGCL', model_mode='')
+INFO:root:--------------------------------------------- BEGIN: 2026-11-24 15:08:00 ---------------------------------------------
+INFO:root:
+
+==================================
+
+ Arguments          | Values
+
+==================================
+
+ batch_size         | 1024
+
+ cache_corpus       | 0
+
+ cl_rate            | 0.01
+
+ data_appendix      |
+
+ dataset            | ML_1M_Pilot
+
+ dropout            | 0
+
+ early_stop         | 3
+
+ emb_size           | 32
+
+ epoch              | 10
+
+ eps                | 0.1
+
+ eval_batch_size    | 1024
+
+ gpu                |
+
+ include_ego        | 0
+
+ l2                 | 0.0001
+
+ lr                 | 0.001
+
+ main_metric        | NDCG@20
+
+ n_layers           | 2
+
+ num_neg            | 1
+
+ num_workers        | 0
+
+ optimizer          | Adam
+
+ random_seed        | 2026
+
+ resume_epoch       | 0
+
+ save_final_results | 0
+
+ temperature        | 0.2
+
+ test_all           | 0
+
+ topk               | 10,20
+
+==================================
+INFO:root:Device: cpu
+INFO:root:Reading data from "../data", dataset = "ML_1M_Pilot"
+INFO:root:Counting dataset statistics...
+INFO:root:"# user": 100, "# item": 2645, "# entry": 28743
+INFO:root:#params: 87904
+INFO:root:SimGCL(
+  (encoder): SimGCLEncoder()
+)
+INFO:root:Test Before Training: (HR@10:0.2021,NDCG@10:0.0990,HR@20:0.3407,NDCG@20:0.1338)
+INFO:root:Optimizer: Adam
+INFO:root:Epoch 1     loss=0.7172 [5.9 s]	dev=(HR@20:0.3026,NDCG@20:0.1122) [0.0 s] *
+INFO:root:Epoch 2     loss=0.7143 [1.8 s]	dev=(HR@20:0.3173,NDCG@20:0.1173) [0.0 s] *
+INFO:root:Epoch 3     loss=0.7130 [1.9 s]	dev=(HR@20:0.3246,NDCG@20:0.1244) [0.0 s] *
+INFO:root:Epoch 4     loss=0.7118 [1.9 s]	dev=(HR@20:0.3312,NDCG@20:0.1256) [0.0 s] *
+INFO:root:Epoch 5     loss=0.7105 [1.9 s]	dev=(HR@20:0.3328,NDCG@20:0.1278) [0.0 s] *
+INFO:root:Epoch 6     loss=0.7090 [1.5 s]	dev=(HR@20:0.3320,NDCG@20:0.1284) [0.0 s] *
+INFO:root:Epoch 7     loss=0.7065 [1.7 s]	dev=(HR@20:0.3581,NDCG@20:0.1367) [0.0 s] *
+INFO:root:Epoch 8     loss=0.7027 [1.6 s]	dev=(HR@20:0.3817,NDCG@20:0.1473) [0.0 s] *
+INFO:root:Epoch 9     loss=0.6975 [1.8 s]	dev=(HR@20:0.4119,NDCG@20:0.1684) [0.0 s] *
+INFO:root:Epoch 10    loss=0.6884 [1.9 s]	dev=(HR@20:0.5424,NDCG@20:0.2436) [0.0 s] *
+INFO:root:
+
+Best Iter(dev)=   10	 dev=(HR@20:0.5424,NDCG@20:0.2436) [22.3 s]
+INFO:root:Load model from ./experiments\results_corrected\tuning_models\ML_1M_Pilot\cl0.01_ego0_seed2026.pt
+INFO:root:
+
+Dev  After Training: (HR@10:0.3874,NDCG@10:0.2047,HR@20:0.5424,NDCG@20:0.2436)
+INFO:root:
+
+Test After Training: (HR@10:0.3420,NDCG@10:0.1800,HR@20:0.5142,NDCG@20:0.2231)
+INFO:root:
+
+--------------------------------------------- END: 2026-11-24 15:08:23 ---------------------------------------------

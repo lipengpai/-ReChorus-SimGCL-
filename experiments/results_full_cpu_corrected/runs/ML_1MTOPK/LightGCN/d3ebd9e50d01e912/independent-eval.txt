@@ -1,0 +1,79 @@
+INFO:root:Namespace(model_name='LightGCN', model_mode='')
+INFO:root:--------------------------------------------- BEGIN: 2026-11-24 15:35:22 ---------------------------------------------
+INFO:root:
+
+================================
+
+ Arguments          | Values
+
+================================
+
+ batch_size         | 2048
+
+ cache_corpus       | 0
+
+ data_appendix      |
+
+ dataset            | ML_1MTOPK
+
+ dropout            | 0
+
+ early_stop         | 5
+
+ emb_size           | 64
+
+ epoch              | 200
+
+ eval_batch_size    | 512
+
+ gpu                |
+
+ l2                 | 0.0001
+
+ lr                 | 0.001
+
+ main_metric        | NDCG@20
+
+ n_layers           | 3
+
+ num_neg            | 1
+
+ num_workers        | 0
+
+ optimizer          | Adam
+
+ random_seed        | 2026
+
+ resume_epoch       | 0
+
+ save_final_results | 0
+
+ test_all           | 0
+
+ topk               | 10,20
+
+================================
+INFO:root:Device: cpu
+INFO:root:Reading data from "./data", dataset = "ML_1MTOPK"
+INFO:root:Counting dataset statistics...
+INFO:root:"# user": 6032, "# item": 3125, "# entry": 574197
+INFO:root:#params: 586176
+INFO:root:LightGCN(
+  (encoder): LGCNEncoder(
+    (embedding_dict): ParameterDict(
+        (item_emb): Parameter containing: [torch.FloatTensor of size 3126x64]
+        (user_emb): Parameter containing: [torch.FloatTensor of size 6033x64]
+    )
+  )
+)
+INFO:root:Test Before Training: (HR@10:0.1078,NDCG@10:0.0501,HR@20:0.2134,NDCG@20:0.0765)
+INFO:root:Load model from ./experiments\results_full_cpu_corrected\runs\ML_1MTOPK\LightGCN\d3ebd9e50d01e912\best.pt
+INFO:root:
+
+Dev  After Training: (HR@10:0.5214,NDCG@10:0.2881,HR@20:0.7049,NDCG@20:0.3344)
+INFO:root:
+
+Test After Training: (HR@10:0.4908,NDCG@10:0.2766,HR@20:0.6952,NDCG@20:0.3284)
+INFO:root:
+
+--------------------------------------------- END: 2026-11-24 15:35:35 ---------------------------------------------

@@ -35,6 +35,8 @@ def parse_global_args(parser):
 						help='To save the final validation and test results or not.')
 	parser.add_argument('--regenerate', type=int, default=0,
 						help='Whether to regenerate intermediate files')
+	parser.add_argument('--cache_corpus', type=int, default=1,
+							help='Enable the pickle cache for processed input data.')
 	return parser
 
 
@@ -56,13 +58,15 @@ def main():
 
 	# Read data
 	corpus_path = os.path.join(args.path, args.dataset, model_name.reader+args.data_appendix+ '.pkl')
-	if not args.regenerate and os.path.exists(corpus_path):
+	if args.cache_corpus and not args.regenerate and os.path.exists(corpus_path):
 		logging.info('Load corpus from {}'.format(corpus_path))
 		corpus = pickle.load(open(corpus_path, 'rb'))
 	else:
 		corpus = reader_name(args)
-		logging.info('Save corpus to {}'.format(corpus_path))
-		pickle.dump(corpus, open(corpus_path, 'wb'))
+		if args.cache_corpus:
+			logging.info('Save corpus to {}'.format(corpus_path))
+			with open(corpus_path, 'wb') as stream:
+				pickle.dump(corpus, stream)
 
 	# Define model
 	model = model_name(args, corpus).to(args.device)
