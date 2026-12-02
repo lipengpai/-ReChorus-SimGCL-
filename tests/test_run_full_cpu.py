@@ -23,6 +23,7 @@ class FullCpuRunnerTest(unittest.TestCase):
         self.dataset = run_full_cpu.DATASETS[0]
         self.args = SimpleNamespace(
             data_dir=root / "data", output_dir=root / "results", datasets=[self.dataset],
+            models=["BPRMF"], simgcl_cl_rate=0.2,
             seed=2026, epochs=2, patience=5, threads=1, time_limit_hours=10, runs_per_invocation=1,
         )
         source = self.args.data_dir / self.dataset
@@ -58,6 +59,22 @@ class FullCpuRunnerTest(unittest.TestCase):
         with (self.args.output_dir / "results.csv").open(encoding="utf-8-sig") as stream:
             self.assertEqual([row["max_epochs"] for row in csv.DictReader(stream)], ["1"])
         self.assertEqual(len(list(self.args.output_dir.rglob("result.json"))), 2)
+
+    def test_selecting_simgcl_and_changing_weight_uses_separate_checkpoints(self):
+        self.args.models = ["SimGCL"]
+        with patch.object(run_full_cpu.subprocess, "run", side_effect=self.mock_training) as child:
+            run_full_cpu.run_plan(self.args)
+            self.args.simgcl_cl_rate = 0.01
+            run_full_cpu.run_plan(self.args)
+            run_full_cpu.run_plan(self.args)
+
+        commands = [call.args[0] for call in child.call_args_list]
+        self.assertEqual([command[command.index("--model_name") + 1] for command in commands], ["SimGCL"] * 2)
+        self.assertEqual([command[command.index("--cl_rate") + 1] for command in commands], ["0.2", "0.01"])
+        self.assertNotEqual(
+            commands[0][commands[0].index("--model_path") + 1],
+            commands[1][commands[1].index("--model_path") + 1],
+        )
 
     def test_timed_out_attempt_charges_wall_time_without_any_epoch_log(self):
         with patch.object(run_full_cpu.subprocess, "run", side_effect=subprocess.TimeoutExpired("main", 3)):

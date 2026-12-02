@@ -21,3 +21,7 @@ data/MovieLens_1M/raw/
 experiments/results_corrected/
 experiments/results_full_cpu_corrected/
 experiments/results_full_cpu_corrected_preliminary/
+experiments/results_lambda_full_movielens/.lock
+experiments/results_lambda_full_movielens/budget.json
+experiments/results_lambda_full_movielens/runs/
+experiments/results_lambda_full_movielens/reproduction/

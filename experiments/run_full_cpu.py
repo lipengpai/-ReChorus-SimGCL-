@@ -77,6 +77,9 @@ def output_lock(output: Path):
 
 
 def command_args(dataset: str, model: str, args: argparse.Namespace) -> list[str]:
+    model_args = MODEL_ARGS[model].copy()
+    if model == "SimGCL":
+        model_args[model_args.index("--cl_rate") + 1] = str(args.simgcl_cl_rate)
     return [
         "--model_name", model, "--dataset", dataset,
         "--path", str(args.data_dir), "--cache_corpus", "0", "--gpu", "",
@@ -86,7 +89,7 @@ def command_args(dataset: str, model: str, args: argparse.Namespace) -> list[str
         "--num_workers", "0", "--random_seed", str(args.seed),
         "--topk", "10,20", "--metric", "NDCG,HR", "--main_metric", "NDCG@20",
         "--save_final_results", "0",
-    ] + MODEL_ARGS[model]
+    ] + model_args
 
 
 def completed_run(run_dir: Path, config: dict) -> dict | None:
@@ -132,7 +135,7 @@ def run_plan(args: argparse.Namespace) -> int:
 
     pending, rows = [], []
     for dataset in dict.fromkeys(args.datasets):
-        for model in MODEL_ARGS:
+        for model in dict.fromkeys(args.models):
             config = {
                 "arguments": command_args(dataset, model, args),
                 "dataset_sha256": data_hashes[dataset],
@@ -214,6 +217,8 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--datasets", nargs="+", choices=DATASETS, default=list(DATASETS))
+    parser.add_argument("--models", nargs="+", choices=MODEL_ARGS, default=list(MODEL_ARGS))
+    parser.add_argument("--simgcl-cl-rate", type=float, default=0.2)
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
     parser.add_argument("--output-dir", type=Path, default=OUTPUT)
     args = parser.parse_args()
@@ -221,10 +226,14 @@ def main() -> int:
         parser.error("--time-limit-hours must be finite and positive")
     if min(args.epochs, args.patience, args.runs_per_invocation, args.threads) < 1:
         parser.error("epochs, patience, runs per invocation and threads must be positive")
+    if not math.isfinite(args.simgcl_cl_rate) or args.simgcl_cl_rate < 0:
+        parser.error("--simgcl-cl-rate must be finite and nonnegative")
     args.data_dir = args.data_dir.resolve()
     args.output_dir = args.output_dir.resolve()
     if args.output_dir == ROOT / "experiments" / "results_full_cpu":
         parser.error("Use a different output directory from the historical results.")
+    if args.output_dir == OUTPUT and args.simgcl_cl_rate != 0.2:
+        parser.error("Use a separate --output-dir when changing the SimGCL contrastive weight.")
     for dataset in args.datasets:
         for split in ("train", "dev", "test"):
             path = args.data_dir / dataset / f"{split}.csv"

@@ -1,0 +1,82 @@
+INFO:root:Namespace(model_name='SimGCL', model_mode='')
+INFO:root:--------------------------------------------- BEGIN: 2026-12-02 16:49:54 ---------------------------------------------
+INFO:root:
+
+================================
+
+ Arguments          | Values
+
+================================
+
+ batch_size         | 2048
+
+ cache_corpus       | 0
+
+ cl_rate            | 0.2
+
+ data_appendix      |
+
+ dataset            | ML_1MTOPK
+
+ dropout            | 0
+
+ early_stop         | 5
+
+ emb_size           | 64
+
+ epoch              | 200
+
+ eps                | 0.1
+
+ eval_batch_size    | 32
+
+ gpu                |
+
+ include_ego        | 0
+
+ l2                 | 0.0001
+
+ lr                 | 0.001
+
+ main_metric        | NDCG@20
+
+ n_layers           | 3
+
+ num_neg            | 1
+
+ num_workers        | 0
+
+ optimizer          | Adam
+
+ random_seed        | 2026
+
+ resume_epoch       | 0
+
+ save_final_results | 0
+
+ temperature        | 0.2
+
+ test_all           | 1
+
+ topk               | 10,20
+
+================================
+INFO:root:Device: cpu
+INFO:root:Reading data from "./data", dataset = "ML_1MTOPK"
+INFO:root:Counting dataset statistics...
+INFO:root:"# user": 6032, "# item": 3125, "# entry": 574197
+INFO:root:#params: 586176
+INFO:root:SimGCL(
+  (encoder): SimGCLEncoder()
+)
+INFO:root:Test Before Training: (HR@10:0.0365,NDCG@10:0.0175,HR@20:0.0615,NDCG@20:0.0237)
+INFO:root:Load model from ./experiments\results_full_cpu_corrected\runs\ML_1MTOPK\SimGCL\2d3aaa16dcac6d91\best.pt
+INFO:root:
+
+Dev  After Training: (HR@10:0.0398,NDCG@10:0.0188,HR@20:0.0653,NDCG@20:0.0252)
+INFO:root:
+
+Test After Training: (HR@10:0.0285,NDCG@10:0.0146,HR@20:0.0507,NDCG@20:0.0201)
+INFO:root:
+
+--------------------------------------------- END: 2026-12-02 16:51:06 ---------------------------------------------

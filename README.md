@@ -60,7 +60,7 @@ ReChorus/
 | `experiments/results_corrected/` | 保存修订后的子集汇总、验证集调参记录、训练日志和对比图。 |
 | `experiments/results_full_cpu_corrected/` | 保存修订后的 `results.csv`、`status.json` 和 `runs/` 下各配置的训练与独立复算日志。结果目录由脚本生成，提交包附带结果和日志。 |
 | `experiments/results/` 与 `experiments/results_full_cpu/` | 保存历史对比和旧协议的审计材料。报告第 4 节汇总最终结果。 |
-| `report/` | 保存可直接上传 Overleaf 的 `main.tex`、最终报告 PDF、四张报告插图以及 `generate_report_figures.py`。该脚本可依据实验结果重新生成报告中的流程图、早停曲线和完整数据对比图。 |
+| `report/` | 保存最终报告 PDF、LaTeX 源文件、三张矢量图和图表生成脚本，可按 `report/README.md` 在本地或 Overleaf 编译。 |
 | `src/` | ReChorus 主程序源码。`main.py` 是命令行训练入口，`exp.py` 用于批量实验；`helpers/` 实现 Reader 与 Runner；`models/` 按 general、sequential、context、context_seq、reranker 等任务分类保存模型；`utils/` 提供公共层与工具函数。 |
 | `src/models/general/` | 本实验重点模型目录。`BPRMF.py` 与 `LightGCN.py` 是对比基线，`SimGCL.py` 是新增实现；其中 LightGCN 同时完成了 CPU/GPU 设备兼容性修复。其余文件为 ReChorus 原有的通用推荐模型。 |
 | `tests/` | 自动化回归测试。分别检查 SimGCL 的前向传播、损失与梯度，MovieLens 数据预处理，完整 CPU 运行控制，以及中断续跑时模型、优化器和随机状态的恢复。可通过 `python -m unittest discover -s tests -v` 一次运行。 |
@@ -145,6 +145,17 @@ SimGCL 和 LightGCN 的完整实验还需指定 `--n_layers 3`，SimGCL 保持
 保存及超时轮次。若运行器被强制终止而无法记录实际结束时刻，记账会保守地扣除
 该次启动前预留的预算。旧日志缺少部分墙钟信息，`results_full_cpu` 中的历史用时
 仅代表规范日志中可核对的轮次训练时间。历史子集日志位于 `experiments/results`。
+
+### 在完整 MovieLens-1M 上验证权重改进
+
+原来权重 0.20 的 SimGCL 在完整 MovieLens-1M 中于第 1 轮取得最佳验证成绩。因此以首轮为共同预算，用同一数据、种子 2026 和三层传播复核较低权重：
+
+```powershell
+python experiments/run_full_cpu.py --datasets ML_1MTOPK --models SimGCL --simgcl-cl-rate 0.01 --epochs 1 --time-limit-hours 1 --output-dir experiments/results_lambda_full_movielens/reproduction
+```
+
+原始实验使用中途保存的首轮检查点，以上命令直接复现相同训练预算。按前文的只评估方法加载新生成的 `best.pt`，增加 `--cl_rate 0.01` 并保持 `--cache_corpus 0 --num_workers 0 --metric NDCG,HR`。在相同检查点上增加 `--test_all 1 --buffer 0 --eval_batch_size 32` 可复算全候选指标。
+`experiments/results_lambda_full_movielens/comparison.csv` 汇总两种候选协议。第 5 节将一个种子的完整数据实验与三个种子的子集对照分开讨论。
 
 ### 完整数据 GPU 实验
 

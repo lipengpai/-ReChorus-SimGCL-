@@ -1,15 +1,15 @@
 % !TeX program = xelatex
 \documentclass[UTF8,a4paper,zihao=-4,fontset=fandol]{ctexart}
 
-\usepackage[margin=2.4cm,headheight=16pt]{geometry}
-\usepackage{amsmath,amssymb,booktabs,tabularx,array,graphicx,caption,enumitem,setspace,xcolor,fancyhdr}
+\usepackage[left=2.4cm,right=2.4cm,top=2.3cm,bottom=2.3cm,headheight=16pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array,graphicx,caption,enumitem,setspace,xcolor,fancyhdr,float,flafter,needspace}
 \usepackage[colorlinks=true,linkcolor=Accent,citecolor=Accent,urlcolor=Accent]{hyperref}
 \definecolor{Accent}{HTML}{195574}
 \definecolor{Muted}{HTML}{526575}
 \hypersetup{pdftitle={基于 ReChorus 的 SimGCL 复现与对比权重改进}}
-\setstretch{1.25}
+\setstretch{1.20}
 \setlength{\parindent}{2em}
-\setlength{\parskip}{0.28em}
+\setlength{\parskip}{0.24em}
 \setlength{\emergencystretch}{2em}
 \renewcommand{\arraystretch}{1.22}
 \captionsetup{font=small,labelfont=bf}
@@ -27,6 +27,7 @@ subsection={format=\large\bfseries,beforeskip=0.7em,afterskip=0.3em}}
 \clubpenalty=10000
 
 \input{figures/ablation_values.tex}
+\input{figures/full_weight_values.tex}
 
 \begin{document}
 \thispagestyle{plain}
@@ -43,7 +44,7 @@ subsection={format=\large\bfseries,beforeskip=0.7em,afterskip=0.3em}}
 \end{center}
 
 \begin{abstract}
-本文在 ReChorus 中复现图对比推荐模型 SimGCL，在 Amazon Grocery 和 MovieLens-1M 上与 BPRMF、LightGCN 进行统一比较。完整数据实验中，SimGCL 的测试 NDCG@20 分别为 0.2839 和 0.1910，LightGCN 分别为 0.1737 和 0.3284。结合原文的数据、划分和指标定义，本文说明了两套实验结果无法直接计算误差的原因。针对固定对比损失权重在部分数据上表现不佳的问题，分别用三个随机种子开展单因素对照。将权重从 0.20 降到 0.01 后，Grocery 和 MovieLens 子集的平均测试 NDCG@20 分别由 \GroceryBaseMean{}、\MovieBaseMean{} 变为 \GroceryLowMean{}、\MovieLowMean{}。同时报告验证结果及跨种子波动，以界定该调参方案的适用范围。
+本文在 ReChorus 中复现图对比推荐模型 SimGCL，在 Amazon Grocery 和 MovieLens-1M 上与 BPRMF、LightGCN 进行统一比较。固定参考权重时，SimGCL 的测试 NDCG@20 分别为 0.2839 和 0.1910，LightGCN 分别为 0.1737 和 0.3284。子集单因素对照用三个种子比较两种权重。将权重从 0.20 降到 0.01 后，Grocery 和 MovieLens 子集的平均测试 NDCG@20 分别由 \GroceryBaseMean{}、\MovieBaseMean{} 变为 \GroceryLowMean{}、\MovieLowMean{}。完整 MovieLens-1M 的同预算复核使用两种权重的首轮检查点，较低权重的采样和全候选测试 NDCG@20 分别为 \MovieFullLowTest{} 和 \MovieFullLowCatalog{}。结合原文的数据、划分与指标定义，本文讨论候选规模如何影响实验结论。
 
 \noindent\textbf{关键词}\quad 推荐系统，图对比学习，SimGCL，ReChorus，参数敏感性
 \end{abstract}
@@ -52,7 +53,7 @@ subsection={format=\large\bfseries,beforeskip=0.7em,afterskip=0.3em}}
 
 电商和内容平台常根据购买或高评分等隐式反馈，为用户排序尚未接触的物品。大部分潜在用户与物品从未发生交互，未观测也不等价于不喜欢。只拟合已观察的用户与物品，容易让热门物品主导梯度。图协同过滤可以通过共现邻居利用高阶关系，但浅层模型的局部聚合和对比学习中的分散约束需要取得平衡。
 
-本文围绕两个问题展开。第一，保持原算法的主要计算路径，接入 ReChorus 后，SimGCL 相对同类基线的变化是否在两个数据集上一致。第二，如果固定对比损失权重表现不佳，能否在不改动编码器及候选集的情况下，通过验证集选择更合适的权重。先说明论文假设和复现协议，再分析完整结果，并用单因素实验检验改进。
+本文选择课程列表中的 SimGCL，围绕两个问题展开。第一，保持原算法的主要计算路径，接入 ReChorus 后，SimGCL 相对同类基线的变化是否在两个数据集上一致。第二，如果固定对比损失权重表现不佳，能否在不改动编码器及候选集的情况下，通过验证集选择更合适的权重。先说明论文假设和复现协议，再分析完整结果，并用单因素实验检验改进。
 
 \section{论文概述与相关研究}
 
@@ -95,7 +96,7 @@ BPRMF~\cite{bpr} 用用户和物品嵌入的内积表示偏好，并让已交互
 
 在 ReChorus~\cite{rechorus2} 中继承 \texttt{GeneralModel}，由 Reader 加载划分并构造训练点击图。Model 前向先计算用于排序的干净嵌入，训练时再生成两个增强视图。Runner 会打乱候选项的位置，因此数据批次额外保留正物品编号，保证物品对比侧取到正确样本。稀疏邻接矩阵作为模型缓冲区随设备迁移，CPU 路径使用稀疏压缩行格式。推理阶段仅做无扰动传播。
 
-三种模型复用训练负采样规则、候选列表和评价函数。基线使用 ReChorus 的优化器权重衰减，SimGCL 在损失中对传播后嵌入正则化，二者的正则作用位置有别。完整运行保存模型、优化器和随机状态的断点，同时用数据、源代码及参数的指纹隔离实验。15 项自动测试覆盖噪声方向、对比目标、梯度、数据划分和断点恢复等环节。另用独立进程加载六个最佳检查点，复算 HR 与 NDCG 在两个截断位置的指标，与日志和结果表一致。
+三种模型复用训练负采样规则、候选列表和评价函数。基线使用 ReChorus 的优化器权重衰减，SimGCL 在损失中对传播后嵌入正则化，二者的正则作用位置有别。完整运行保存模型、优化器和随机状态的断点，同时用数据、源代码及参数的指纹隔离实验。16 项自动测试覆盖噪声方向、对比目标、梯度、数据划分、断点恢复和不同权重的检查点隔离。另用独立进程加载六个最佳检查点，复算 HR 与 NDCG 在两个截断位置的指标，与日志和结果表一致。
 
 \subsection{数据、指标与训练设置}
 
@@ -121,7 +122,7 @@ Grocery 使用框架提供的经过预处理的数据。MovieLens-1M 将不低�
 
 \section{完整结果与原论文差异}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \caption{完整数据集测试结果。粗体表示各数据集、各指标的最高值。}
 \label{tab:full}
@@ -140,7 +141,7 @@ MovieLens-1M & BPRMF & 0.4814 & 0.2689 & 0.6785 & 0.3188\\
 \end{tabular}
 \end{table}
 
-\begin{figure}[htbp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{full_results.pdf}
 \caption{两个完整数据集上的 HR@20 与 NDCG@20。两图使用同一纵轴范围。}
@@ -184,9 +185,10 @@ MovieLens 的日期划分让测试期远小于训练期，用户活跃度和物�
 
 验证使用固定的 Grocery 子集（500 名用户、4,211 条训练交互）与 MovieLens 子集（100 名用户、26,745 条训练交互）。每个数据集使用种子 2026、2027、2028，各自配对运行两个权重，共 12 次训练。每对保持数据、负候选、层数、随机种子及其他训练设置一致，包括 32 维、两层传播、不合入第零层、批大小 1024、最多 10 轮、早停耐心值 3，以及与完整实验相同的 $\tau$、$\epsilon$、学习率和正则系数。验证集用于选择最佳训练轮次和比较两种权重。测试指标用于报告选定配置的表现和参照差值。
 
+\Needspace{10\baselineskip}
 \subsection{实验结果与适用边界}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \caption{子集对比损失权重实验。显示三个训练种子的均值与样本标准差。}
 \label{tab:ablation}
@@ -200,7 +202,7 @@ MovieLens 的日期划分让测试期远小于训练期，用户活跃度和物�
 \end{tabular}
 \end{table}
 
-\begin{figure}[htbp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{lambda_ablation.pdf}
 \caption{对比权重前后配对的测试 NDCG@20。细线连接同一种子的两个结果，粗线表示均值。两图独立设置纵轴。}
@@ -209,18 +211,44 @@ MovieLens 的日期划分让测试期远小于训练期，用户活跃度和物�
 
 表~\ref{tab:ablation} 中，较低权重在两个子集上的平均验证 NDCG@20 都更高，因此验证比较均倾向于 $\lambda=0.01$。与参照配置相比，Grocery 和 MovieLens 的平均测试 NDCG@20 分别变化 \GroceryDelta{} 和 \MovieDelta{}，图~\ref{fig:ablation} 中的六对结果方向一致。MovieLens 降低权重后的测试标准差更大，说明提升幅度还受训练随机性影响。该结果支持把较低权重纳入验证搜索，尚不足以解释完整 MovieLens 对比中全部性能差距。
 
-该实验的重复改变的是模型初始化和训练随机性，三个种子共用同一数据划分与候选集。样本标准差衡量的是本协议下的训练波动，无法代替对跨时间切分、跨用户群或统计显著性的检验。子集的图规模、训练轮数和批次组成与完整数据不同，不能将子集改进量直接代入表~\ref{tab:full}。实际应用应在完整训练集上重新按验证选参，并用全物品排序或更贴近业务的候选池复核。要检验流行度机制，还需按训练期物品度数分组报告排名增益，防止整体指标掩盖长尾效果。
+该实验的重复改变的是模型初始化和训练随机性，三个种子共用同一数据划分与候选集。样本标准差衡量的是本协议下的训练波动，无法代替对跨时间切分、跨用户群或统计显著性的检验。子集的图规模、训练轮数和批次组成与完整数据不同，不能将子集改进量直接代入表~\ref{tab:full}。
+
+\Needspace{16\baselineskip}
+\subsection{完整 MovieLens-1M 的同预算复核}
+
+以原配置在完整 MovieLens-1M 的最佳检查点为参照，该检查点恰好来自第 1 轮。因此两个权重都用首轮检查点比较，各遍历同一份 568,731 条训练交互一次。种子固定为 2026，64 维嵌入、三层传播、批大小和优化器保持一致。独立进程重新加载较低权重的首轮检查点，分别计算原有采样指标和全候选指标。全候选评估保留每条记录的正例，将该用户的其他已知正物品从候选中排除。两种协议使用相同检查点。
+
+\begin{table}[H]
+\centering
+\caption{完整 MovieLens-1M 首轮检查点对比。验证列使用采样候选，测试列分别报告两种候选协议。}
+\label{tab:full-weight}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+ & & & \multicolumn{2}{c}{采样候选测试} & \multicolumn{2}{c}{全候选测试}\\
+\cmidrule(lr){4-5}\cmidrule(l){6-7}
+模型 & $\lambda$ & 验证 NDCG@20 & NDCG@20 & HR@20 & NDCG@20 & HR@20\\
+\midrule
+\FullWeightRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+表~\ref{tab:full-weight} 显示，较低权重把验证 NDCG@20 从 0.1991 提高到 \MovieFullLowDev{}，并把采样测试 NDCG@20 从 0.1910 提高到 \MovieFullLowTest{}。在全候选下，同一改动使测试 NDCG@20 从 0.0201 提高到 \MovieFullLowCatalog{}，增益比采样排序更小。两种协议中，较低权重的 SimGCL 仍落后于 LightGCN。这个结果支持在相同算力预算下纳入较低权重做验证，且指出只看采样指标会高估此处相对于参照权重的绝对增益。
+
+两种候选协议使用同一检查点，其分数变化直接展示了扩大候选池的影响。由于评价仍按单正例记录计分，全候选复算仍不能与原论文的跨数据集指标直接对照。完整数据补充实验只覆盖一个种子和相同的一轮训练预算，尚不能推断更长训练或其他划分上的效果。要验证流行度机制，还需依据训练期物品度数分组评价，防止整体指标掩盖长尾表现。
 
 \section{结论}
 
-本文在 ReChorus 完成 SimGCL 的算法复现，并对两个同类推荐模型进行六组对比。完整数据上，SimGCL 在 Grocery 的两项 @20 指标上领先，在 MovieLens-1M 上落后于两种基线。统一框架保证了本项目各模型的候选级比较，原论文使用的不同数据、全物品排序和重复次数限定了数值对照的解释范围。三个训练种子的配对实验为用验证集选择较小对比损失权重提供了初步证据，其收益需要在完整数据和其他划分上进一步检验。
+本文在 ReChorus 完成 SimGCL 的算法复现，并对两个同类模型进行六组对比。参考权重在 Grocery 上效果较好，在 MovieLens-1M 上落后于基线。三个训练种子的子集对照及完整 MovieLens-1M 的首轮复核，为按验证表现选择对比损失权重提供了证据。全候选复算量化了评估协议的影响，也说明本文结果需要在相同数据、训练预算和候选规则下解读。
 
 \section*{分工与复现资源}
 
 鲁越负责论文阅读、模型实现、实验运行。何天佑负责结果分析和报告整理。项目仓库为
 \href{https://github.com/lipengpai/-ReChorus-SimGCL-}{github.com/lipengpai/-ReChorus-SimGCL-}。
-README 提供数据准备、测试、完整实验与权重对照命令。完整结果和独立复算日志在 \path{experiments/results_full_cpu_corrected/}，配对实验原始结果在 \path{experiments/results_lambda_ablation/}。
+README 提供数据准备、测试、完整实验与权重对照命令。子集对照原始记录在 \path{experiments/results_lambda_ablation/}，完整 MovieLens-1M 复核记录在 \path{experiments/results_lambda_full_movielens/}。
 
+\clearpage
 \begin{thebibliography}{99}
 \small
 \setlength{\itemsep}{0.2em}
