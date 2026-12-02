@@ -1,0 +1,92 @@
+INFO:root:Namespace(model_name='SimGCL', model_mode='')
+INFO:root:--------------------------------------------- BEGIN: 2026-12-02 16:29:56 ---------------------------------------------
+INFO:root:
+
+====================================
+
+ Arguments          | Values
+
+====================================
+
+ batch_size         | 1024
+
+ cache_corpus       | 0
+
+ cl_rate            | 0.2
+
+ data_appendix      |
+
+ dataset            | Grocery_Pilot
+
+ dropout            | 0
+
+ early_stop         | 3
+
+ emb_size           | 32
+
+ epoch              | 10
+
+ eps                | 0.1
+
+ eval_batch_size    | 1024
+
+ gpu                |
+
+ include_ego        | 0
+
+ l2                 | 0.0001
+
+ lr                 | 0.001
+
+ main_metric        | NDCG@20
+
+ n_layers           | 2
+
+ num_neg            | 1
+
+ num_workers        | 0
+
+ optimizer          | Adam
+
+ random_seed        | 2028
+
+ resume_epoch       | 0
+
+ save_final_results | 0
+
+ temperature        | 0.2
+
+ test_all           | 0
+
+ topk               | 10,20
+
+====================================
+INFO:root:Device: cpu
+INFO:root:Reading data from "../data", dataset = "Grocery_Pilot"
+INFO:root:Counting dataset statistics...
+INFO:root:"# user": 500, "# item": 2978, "# entry": 5211
+INFO:root:#params: 111360
+INFO:root:SimGCL(
+  (encoder): SimGCLEncoder()
+)
+INFO:root:Test Before Training: (HR@10:0.0460,NDCG@10:0.0192,HR@20:0.0980,NDCG@20:0.0321)
+INFO:root:Optimizer: Adam
+INFO:root:Epoch 1     loss=1.2151 [5.9 s]	dev=(HR@20:0.1020,NDCG@20:0.0419) [0.0 s] *
+INFO:root:Epoch 2     loss=1.2007 [0.3 s]	dev=(HR@20:0.1040,NDCG@20:0.0436) [0.0 s] *
+INFO:root:Epoch 3     loss=1.1851 [0.3 s]	dev=(HR@20:0.1000,NDCG@20:0.0419) [0.0 s]
+INFO:root:Epoch 4     loss=1.1758 [0.3 s]	dev=(HR@20:0.1020,NDCG@20:0.0420) [0.0 s]
+INFO:root:Epoch 5     loss=1.1730 [0.3 s]	dev=(HR@20:0.1040,NDCG@20:0.0417) [0.0 s]
+INFO:root:Early stop at 5 based on dev result.
+INFO:root:
+
+Best Iter(dev)=    2	 dev=(HR@20:0.1040,NDCG@20:0.0436) [7.3 s]
+INFO:root:Load model from ./experiments\results_lambda_ablation\tuning_models\Grocery_Pilot\cl0.2_ego0_seed2028.pt
+INFO:root:
+
+Dev  After Training: (HR@10:0.0560,NDCG@10:0.0316,HR@20:0.1040,NDCG@20:0.0436)
+INFO:root:
+
+Test After Training: (HR@10:0.0480,NDCG@10:0.0211,HR@20:0.1080,NDCG@20:0.0360)
+INFO:root:
+
+--------------------------------------------- END: 2026-12-02 16:30:04 ---------------------------------------------

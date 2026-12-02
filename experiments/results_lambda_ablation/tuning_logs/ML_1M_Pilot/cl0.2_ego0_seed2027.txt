@@ -1,0 +1,91 @@
+INFO:root:Namespace(model_name='SimGCL', model_mode='')
+INFO:root:--------------------------------------------- BEGIN: 2026-12-02 16:30:34 ---------------------------------------------
+INFO:root:
+
+==================================
+
+ Arguments          | Values
+
+==================================
+
+ batch_size         | 1024
+
+ cache_corpus       | 0
+
+ cl_rate            | 0.2
+
+ data_appendix      |
+
+ dataset            | ML_1M_Pilot
+
+ dropout            | 0
+
+ early_stop         | 3
+
+ emb_size           | 32
+
+ epoch              | 10
+
+ eps                | 0.1
+
+ eval_batch_size    | 1024
+
+ gpu                |
+
+ include_ego        | 0
+
+ l2                 | 0.0001
+
+ lr                 | 0.001
+
+ main_metric        | NDCG@20
+
+ n_layers           | 2
+
+ num_neg            | 1
+
+ num_workers        | 0
+
+ optimizer          | Adam
+
+ random_seed        | 2027
+
+ resume_epoch       | 0
+
+ save_final_results | 0
+
+ temperature        | 0.2
+
+ test_all           | 0
+
+ topk               | 10,20
+
+==================================
+INFO:root:Device: cpu
+INFO:root:Reading data from "../data", dataset = "ML_1M_Pilot"
+INFO:root:Counting dataset statistics...
+INFO:root:"# user": 100, "# item": 2645, "# entry": 28743
+INFO:root:#params: 87904
+INFO:root:SimGCL(
+  (encoder): SimGCLEncoder()
+)
+INFO:root:Test Before Training: (HR@10:0.2630,NDCG@10:0.1279,HR@20:0.4158,NDCG@20:0.1664)
+INFO:root:Optimizer: Adam
+INFO:root:Epoch 1     loss=1.1922 [10.2 s]	dev=(HR@20:0.2977,NDCG@20:0.1092) [0.1 s] *
+INFO:root:Epoch 2     loss=1.1305 [2.7 s]	dev=(HR@20:0.2863,NDCG@20:0.1085) [0.1 s]
+INFO:root:Epoch 3     loss=1.1096 [2.6 s]	dev=(HR@20:0.2724,NDCG@20:0.1011) [0.1 s]
+INFO:root:Epoch 4     loss=1.0952 [2.6 s]	dev=(HR@20:0.2651,NDCG@20:0.0964) [0.1 s]
+INFO:root:Early stop at 4 based on dev result.
+INFO:root:
+
+Best Iter(dev)=    1	 dev=(HR@20:0.2977,NDCG@20:0.1092) [18.3 s]
+INFO:root:Load model from ./experiments\results_lambda_ablation\tuning_models\ML_1M_Pilot\cl0.2_ego0_seed2027.pt
+INFO:root:
+
+Dev  After Training: (HR@10:0.1664,NDCG@10:0.0762,HR@20:0.2977,NDCG@20:0.1092)
+INFO:root:
+
+Test After Training: (HR@10:0.1554,NDCG@10:0.0703,HR@20:0.2720,NDCG@20:0.0998)
+INFO:root:
+
+--------------------------------------------- END: 2026-12-02 16:30:54 ---------------------------------------------

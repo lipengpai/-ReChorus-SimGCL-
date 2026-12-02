@@ -59,7 +59,7 @@ ReChorus/
 | `experiments/` | 本次课程实验的主工作区。`prepare_movielens.py` 处理 MovieLens-1M，`make_pilot_dataset.py` 构造 CPU 子集，`run_experiments.py` 运行子集对比，`tune_simgcl.py` 进行 SimGCL 验证集调参，`run_full_cpu.py` 和 `run_full_gpu.ps1` 分别执行完整数据 CPU/GPU 实验，`summarize_results.py` 与 `plot_results.py` 汇总并绘制结果。 |
 | `experiments/results_corrected/` | 保存修订后的子集汇总、验证集调参记录、训练日志和对比图。 |
 | `experiments/results_full_cpu_corrected/` | 保存修订后的 `results.csv`、`status.json` 和 `runs/` 下各配置的训练与独立复算日志。结果目录由脚本生成，提交包附带结果和日志。 |
-| `experiments/results/` 与 `experiments/results_full_cpu/` | 保存历史对比和旧协议的审计材料。报告第 7 节汇总修订后结果。 |
+| `experiments/results/` 与 `experiments/results_full_cpu/` | 保存历史对比和旧协议的审计材料。报告第 4 节汇总最终结果。 |
 | `report/` | 保存可直接上传 Overleaf 的 `main.tex`、最终报告 PDF、四张报告插图以及 `generate_report_figures.py`。该脚本可依据实验结果重新生成报告中的流程图、早停曲线和完整数据对比图。 |
 | `src/` | ReChorus 主程序源码。`main.py` 是命令行训练入口，`exp.py` 用于批量实验；`helpers/` 实现 Reader 与 Runner；`models/` 按 general、sequential、context、context_seq、reranker 等任务分类保存模型；`utils/` 提供公共层与工具函数。 |
 | `src/models/general/` | 本实验重点模型目录。`BPRMF.py` 与 `LightGCN.py` 是对比基线，`SimGCL.py` 是新增实现；其中 LightGCN 同时完成了 CPU/GPU 设备兼容性修复。其余文件为 ReChorus 原有的通用推荐模型。 |
@@ -101,6 +101,24 @@ python experiments/plot_results.py
 输出位于 `experiments/results_corrected`。子集设置为 32 维、2 层、batch size 1024、
 Adam 学习率 0.001、最多 10 轮和 patience=3。每个评估样本含 1 个正例、
 99 个负候选，因此该协议下的 HR@K 等于单正例 Recall@K。
+
+### 配对验证对比损失权重
+
+在两个 CPU 子集上只改变 SimGCL 的对比损失权重。固定第零层设置，分别以三个种子比较
+`0.20` 和 `0.01`。完成上面的数据准备后，在仓库根目录执行：
+
+```powershell
+$env:OMP_NUM_THREADS = "1"
+$env:MKL_NUM_THREADS = "1"
+foreach ($seed in 2026, 2027, 2028) {
+  python experiments/tune_simgcl.py --rates 0.20 0.01 --include-ego 0 --epochs 10 --seed $seed --output-dir experiments/results_lambda_ablation
+  if ($LASTEXITCODE -ne 0) { throw "Seed $seed failed" }
+}
+python report/generate_report_figures.py
+```
+
+每种子原始 CSV、训练日志和均值及样本标准差汇总均在 `experiments/results_lambda_ablation/`。
+绘图脚本会根据完整实验与配对实验的记录生成报告插图和 LaTeX 表格数据。
 
 ### 完整数据 CPU 实验
 

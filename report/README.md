@@ -1,18 +1,16 @@
-# 实验报告与 Overleaf 编译
+# 编译课程实验报告
 
-本目录保存最终实验报告及其全部插图。上传 Overleaf 时，将本目录中的
-`main.tex` 和四张 `fig*.png` 图片放在同一项目根目录，并在
-**Menu -> Compiler** 中选择 **XeLaTeX**。
+- `论文.pdf` 是提交版报告。
+- `main.tex` 和 `figures/` 是报告源码、三张矢量图和配对统计表。上传 Overleaf 时保留目录结构，并选择 XeLaTeX。
+- `generate_report_figures.py` 根据完整对比 CSV、验证曲线日志和三个种子的权重对照 CSV 重新生成插图与统计表。
 
-文件说明：
+在仓库根目录安装 `requirements-experiment.txt` 后执行：
 
-- `main.tex`：最终 LaTeX 源文件；
-- `论文.pdf`：已编译的课程实验报告；
-- `fig1_rechorus_pipeline.png`：ReChorus 统一实验流程；
-- `fig2_experiment_process.png`：实验执行与中断审计流程；
-- `fig3_early_stop_curve.png`：SimGCL 早停曲线；
-- `fig4_full_results.png`：完整数据结果对比；
-- `generate_report_figures.py`：四张插图的可复现生成脚本。
+```powershell
+python report/generate_report_figures.py
+Set-Location report
+xelatex main.tex
+xelatex main.tex
+```
 
-提交报告前，请填写封面中的姓名、学号和小组信息，并补充正文中的代码仓库
-地址与实际小组分工。
+完整结果见报告第 4 节，权重改进实验见第 5 节。数据准备与实验命令参见 [项目 README](../README.md)。

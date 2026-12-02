@@ -1,501 +1,236 @@
 % !TeX program = xelatex
-% Overleaf 编译器请选择 XeLaTeX。将本文件与四张 PNG 图片放在同一目录即可编译。
-\documentclass[UTF8,a4paper,12pt]{ctexart}
+\documentclass[UTF8,a4paper,zihao=-4,fontset=fandol]{ctexart}
 
-\usepackage[left=2.5cm,right=2.5cm,top=2.6cm,bottom=2.6cm]{geometry}
-\usepackage{amsmath,amssymb}
-\usepackage{booktabs,tabularx,array,longtable,multirow}
-\usepackage{enumitem}
-\usepackage{xcolor}
-\usepackage{hyperref}
-\usepackage{float}
-\usepackage{caption}
-\usepackage{graphicx}
-\usepackage{setspace}
-
-\hypersetup{
-  colorlinks=true,
-  linkcolor=blue!55!black,
-  citecolor=blue!55!black,
-  urlcolor=blue!65!black,
-  pdftitle={基于 ReChorus 的 SimGCL 推荐算法复现实验},
-  pdfauthor={课程实验小组}
-}
+\usepackage[margin=2.4cm,headheight=16pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array,graphicx,caption,enumitem,setspace,xcolor,fancyhdr}
+\usepackage[colorlinks=true,linkcolor=Accent,citecolor=Accent,urlcolor=Accent]{hyperref}
+\definecolor{Accent}{HTML}{195574}
+\definecolor{Muted}{HTML}{526575}
+\hypersetup{pdftitle={基于 ReChorus 的 SimGCL 复现与对比权重改进}}
+\setstretch{1.25}
 \setlength{\parindent}{2em}
-\setlength{\parskip}{0.25em}
+\setlength{\parskip}{0.28em}
 \setlength{\emergencystretch}{2em}
-\setlist[itemize]{leftmargin=2.2em,itemsep=0.2em,topsep=0.3em}
-\setlist[enumerate]{leftmargin=2.4em,itemsep=0.2em,topsep=0.3em}
-\renewcommand{\arraystretch}{1.18}
+\renewcommand{\arraystretch}{1.22}
 \captionsetup{font=small,labelfont=bf}
+\setlist[enumerate]{leftmargin=2.2em,itemsep=0.2em,topsep=0.2em}
+\ctexset{section={format=\Large\bfseries\color{Accent},beforeskip=1em,afterskip=0.4em},
+subsection={format=\large\bfseries,beforeskip=0.7em,afterskip=0.3em}}
+\graphicspath{{figures/}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{Muted}机器学习课程实验}
+\fancyhead[R]{\small\color{Muted}SimGCL / ReChorus}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\widowpenalty=10000
+\clubpenalty=10000
 
-\title{\bfseries 基于 ReChorus 的 SimGCL 推荐算法复现实验\\
-\large 图对比学习方法实现、完整数据对比与可复现性审计}
-\author{
-  课程：机器学习 \quad 小组：第 43 组 \\[0.5em]
-  组员1：\underline{\makebox[3.5cm][c]{鲁越}} \quad 学号：\underline{\makebox[3.5cm][c]{24334089}} \\[0.5em]
-  组员2：\underline{\makebox[3.5cm][c]{何天佑}} \quad 学号：\underline{\makebox[3.5cm][c]{24334040}}
-}
+\input{figures/ablation_values.tex}
 
 \begin{document}
-\pagestyle{plain}
-
-\maketitle
+\thispagestyle{plain}
+\begin{center}
+  {\small\color{Accent}\bfseries 机器学习期末大作业 \quad 第 43 组\par}
+  \vspace{0.7em}
+  {\zihao{2}\bfseries 基于 ReChorus 的 SimGCL 复现\par}
+  \vspace{0.25em}
+  {\zihao{4}双数据集比较与对比损失权重改进\par}
+  \vspace{0.7em}
+  {\normalsize 鲁越（24334089）\qquad 何天佑（24334040）\par}
+  \vspace{0.2em}
+  {\small 2026 年 12 月 2 日\par}
+\end{center}
 
 \begin{abstract}
-\normalsize
-\setstretch{1.35}
-本文在轻量级推荐算法框架 ReChorus 中复现了 SIGIR 2022 图对比推荐模型 SimGCL，并选择同属 General Recommender 的 BPRMF 与 LightGCN 作为基线，在 Amazon Grocery 和 MovieLens-1M 两个框架数据集上进行统一比较。实现包含 LightGCN 图传播、逐层同超象限随机噪声增强、用户侧与物品侧 InfoNCE 以及 BPR 联合优化，并消除了上游 LightGCN 对 CUDA 的硬编码依赖。实验先在可重复的 CPU 子集上验证实现并研究对比损失权重，随后在完整数据上采用 64 维嵌入、3 层传播、batch size 2048、最多 200 轮和基于验证集 NDCG@20 的早停策略完成 6 组对比。历史 Grocery 数据对比中，SimGCL 的 NDCG@20 达到 0.2042，高于 LightGCN 的 0.1750；但其 HR@20 为 0.3896，低于 LightGCN 的 0.4186。MovieLens-1M 上，LightGCN 整体最优，而固定 $\lambda=0.2$ 的 SimGCL 未取得优势。
+本文在 ReChorus 中复现图对比推荐模型 SimGCL，在 Amazon Grocery 和 MovieLens-1M 上与 BPRMF、LightGCN 进行统一比较。完整数据实验中，SimGCL 的测试 NDCG@20 分别为 0.2839 和 0.1910，LightGCN 分别为 0.1737 和 0.3284。结合原文的数据、划分和指标定义，本文说明了两套实验结果无法直接计算误差的原因。针对固定对比损失权重在部分数据上表现不佳的问题，分别用三个随机种子开展单因素对照。将权重从 0.20 降到 0.01 后，Grocery 和 MovieLens 子集的平均测试 NDCG@20 分别由 \GroceryBaseMean{}、\MovieBaseMean{} 变为 \GroceryLowMean{}、\MovieLowMean{}。同时报告验证结果及跨种子波动，以界定该调参方案的适用范围。
 
-修订实验统一早停规则，并将 SimGCL 的正则化与批归一化对齐至 QRec。六组完整数据结果均已独立复算。修订后，SimGCL 的测试 NDCG@20 在 Grocery 和 MovieLens-1M 上分别为 0.2839 和 0.1910。\par
-
-\noindent\textbf{关键词：}推荐系统；图对比学习；SimGCL；LightGCN；ReChorus；可复现性
+\noindent\textbf{关键词}\quad 推荐系统，图对比学习，SimGCL，ReChorus，参数敏感性
 \end{abstract}
 
-\tableofcontents
-\clearpage
+\section{引言}
 
-\section{实验背景与任务要求}
+电商和内容平台常根据购买或高评分等隐式反馈，为用户排序尚未接触的物品。大部分潜在用户与物品从未发生交互，未观测也不等价于不喜欢。只拟合已观察的用户与物品，容易让热门物品主导梯度。图协同过滤可以通过共现邻居利用高阶关系，但浅层模型的局部聚合和对比学习中的分散约束需要取得平衡。
 
-推荐系统需要从稀疏的用户--物品交互中学习偏好表示。矩阵分解可以直接建模用户和物品的潜在向量，图协同过滤进一步利用用户--物品二部图上的高阶邻居信息，而图对比学习通过构造多个相关视图，为表示空间加入自监督约束。传统图对比推荐方法通常依赖节点删除、边删除或随机游走等结构增强，但这些操作需要重复构造图，并可能破坏对推荐有用的连接。SimGCL~\cite{simgcl} 提出直接在图传播表示上加入受约束噪声，用更简单的方式获得两个对比视图。
+本文围绕两个问题展开。第一，保持原算法的主要计算路径，接入 ReChorus 后，SimGCL 相对同类基线的变化是否在两个数据集上一致。第二，如果固定对比损失权重表现不佳，能否在不改动编码器及候选集的情况下，通过验证集选择更合适的权重。先说明论文假设和复现协议，再分析完整结果，并用单因素实验检验改进。
 
-本实验依据课程文档完成以下任务：
+\section{论文概述与相关研究}
 
-\begin{enumerate}
-  \item 使用指定的 ReChorus 框架复现 SimGCL；
-  \item 选择不少于两个同类别算法作为基线；
-  \item 在不少于两个框架数据集上进行统一实验；
-  \item 在报告中说明技术原理、具体实现、创新点、实验结果和分析；
-  \item 提供可复现代码、README、训练日志、模型检查点及汇总结果。
-\end{enumerate}
+\subsection{从图结构增强到表示增强}
 
-本实验选择 BPRMF 与 LightGCN 两个 General Recommender 作为基线。三种模型共享相同的数据文件、训练负采样、候选集合和评价函数，从而把比较差异尽量限制在模型本身。项目代码位于随报告提交的 \path{ReChorus} 目录。GitHub 仓库地址为 \url{https://github.com/lipengpai/-ReChorus-SimGCL-.git}。
+BPRMF~\cite{bpr} 用用户和物品嵌入的内积表示偏好，并让已交互物品的分数高于采样负例。LightGCN~\cite{lightgcn} 在用户与物品二部图上传播嵌入，省去特征变换和激活函数，通过层间平均保留不同阶的邻居信号。SGL~\cite{sgl} 在图编码器上加入自监督任务，通过删节点、删边或随机游走构造不同视图。该做法鼓励同一节点的视图一致，但删除低度节点少量边时可能丢失重要协同线索。
 
-\section{相关技术原理}
+发表于 SIGIR 2022 的 SimGCL~\cite{simgcl} 保持邻接矩阵不变，改在嵌入空间逐层加噪声，以检验图结构增强是否是收益的必要条件。论文把改善与表示分布的均匀性联系起来，并通过与 LightGCN、不同 SGL 变体的比较检验其解释。后续 XSimGCL~\cite{xsimgcl} 在同一传播过程中用不同层的表示构造交叉层对比，以减少重复传播。LightGCL~\cite{lightgcl} 则用奇异值分解构造全局结构视图，代价是需要额外处理低秩近似。近期的 LightCCF~\cite{lightccf} 从邻居聚合角度研究对比目标本身可提供的协同信号，说明降低随机视图成本和设计更有效的对比目标仍是两条不同的路线。
 
-\subsection{ReChorus 框架}
+\subsection{SimGCL 的计算机制}
 
-ReChorus 将推荐实验拆分为 Reader、Model 和 Runner 三类核心模块~\cite{rechorus}。Reader 统一读取训练、验证和测试文件，统计用户数、物品数及用户历史；Model 定义参数、前向传播、损失函数和批数据格式；Runner 负责负采样、优化、验证、早停、检查点保存与指标计算。这种分离方式使新增模型通常只需实现一个模型文件，同时复用统一的数据与评价逻辑。
+令 $\widehat A=D^{-1/2}AD^{-1/2}$ 为仅从训练交互构造的对称归一化邻接矩阵。推荐分支做无扰动传播，对比的两个视图分别按式~\eqref{eq:noise} 更新，其中 $h_{v,l}$ 是 $H_l$ 的第 $v$ 行，各视图独立采样 $r_{v,l}$。符号项使扰动与当前传播向量位于同一超象限，$\epsilon$ 约束扰动幅度。
+\begin{equation}
+ H_l=\widehat A E_{l-1},\qquad
+ e_{v,l}=h_{v,l}+\epsilon\,\operatorname{sign}(h_{v,l})
+ \odot\frac{r_{v,l}}{\|r_{v,l}\|_2},\quad r_{v,l}\sim U(0,1)^d.
+ \label{eq:noise}
+\end{equation}
+三个分支均默认跳过第零层，只平均第 1 至 $L$ 层。推荐分支用用户与物品最终嵌入的内积给出分数 $s(u,i)$。对比损失分别作用于去重的批内用户和正物品。若 $Z^{(1)}$、$Z^{(2)}$ 表示某一侧两个视图中已做单位范数归一化的表示，则该侧的损失为
+\begin{equation}
+ L_{\mathrm{CL}}(Z^{(1)},Z^{(2)})
+ =-\sum_i \log\frac{\exp(z_i^{(1)\top}z_i^{(2)}/\tau)}
+ {\sum_j\exp(z_i^{(1)\top}z_j^{(2)}/\tau)} .
+\end{equation}
+分子让同一节点在两个扰动视图下保持接近，分母引入其他批内节点作为负例。主任务用 $\operatorname{softplus}(s(u,j)-s(u,i))$ 优化正物品 $i$ 与负物品 $j$ 的次序。按作者的 QRec 实现，三项损失以同一个交互批大小归一化：
+\begin{equation}
+ L=\frac{L_{\mathrm{BPR}}+\lambda(L_{\mathrm{CL}}^U+L_{\mathrm{CL}}^I)+\beta L_2}{|\mathcal B|},
+ \quad L_2=\frac12\sum_{(u,i,j)\in\mathcal B}
+ \bigl(\|e_u\|_2^2+\|e_i\|_2^2+\|e_j\|_2^2\bigr).
+\end{equation}
+其中三类嵌入均来自无扰动分支，$\lambda$ 控制辅助任务与排序任务的权衡，$\tau$ 决定相似度分布的尖锐程度。
 
-本项目把 SimGCL 实现为 \path{src/models/general/SimGCL.py}，继承 ReChorus 的 \texttt{GeneralModel}，并使用 \texttt{BaseReader} 与 \texttt{BaseRunner}。因此 BPRMF、LightGCN 和 SimGCL 在同一候选排序协议下计算 HR 与 NDCG。
+\subsection{优势、代价与适用条件}
 
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.96\textwidth]{fig1_rechorus_pipeline.png}
-  \caption{基于 ReChorus 的统一实验流程。三种模型共享 Reader、Runner 与评价协议。}
-  \label{fig:rechorus-pipeline}
+固定图结构使两路增强共享同一邻接矩阵，保留原始交互边，也避免了为每个视图重建图。该设计适合有一定历史交互但长尾明显的候选排序场景，例如已经积累购买行为的电商用户。完全没有训练交互的新用户或新物品依然缺少邻居信号，需要另行引入内容或属性。训练中仍需三路传播，批内相似度矩阵也随去重节点数平方增长。对比负例仅表示不同节点，一些用户实际上可能兴趣相近。若赋予对比项过高权重，分散这些表示可能和主任务所需的相似性发生冲突。这为权重对照实验提供了动机。
+
+\section{复现过程与实验协议}
+
+\subsection{工程接入和正确性验证}
+
+在 ReChorus~\cite{rechorus2} 中继承 \texttt{GeneralModel}，由 Reader 加载划分并构造训练点击图。Model 前向先计算用于排序的干净嵌入，训练时再生成两个增强视图。Runner 会打乱候选项的位置，因此数据批次额外保留正物品编号，保证物品对比侧取到正确样本。稀疏邻接矩阵作为模型缓冲区随设备迁移，CPU 路径使用稀疏压缩行格式。推理阶段仅做无扰动传播。
+
+三种模型复用训练负采样规则、候选列表和评价函数。基线使用 ReChorus 的优化器权重衰减，SimGCL 在损失中对传播后嵌入正则化，二者的正则作用位置有别。完整运行保存模型、优化器和随机状态的断点，同时用数据、源代码及参数的指纹隔离实验。15 项自动测试覆盖噪声方向、对比目标、梯度、数据划分和断点恢复等环节。另用独立进程加载六个最佳检查点，复算 HR 与 NDCG 在两个截断位置的指标，与日志和结果表一致。
+
+\subsection{数据、指标与训练设置}
+
+\begin{table}[htbp]
+\centering
+\caption{框架数据集统计。交互量按使用的训练、验证和测试文件计数。}
+\label{tab:data}
+\begin{tabular}{lrrrrr}
+\toprule
+数据集 & 用户数 & 物品数 & 训练交互 & 验证交互 & 测试交互\\
+\midrule
+Amazon Grocery & 14,681 & 8,713 & 121,892 & 14,681 & 14,681\\
+MovieLens-1M & 6,032 & 3,125 & 568,731 & 2,589 & 2,877\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Grocery 使用框架提供的经过预处理的数据。MovieLens-1M 将不低于 4 分的评分视为正反馈，执行正反馈 5-core 过滤，按全局日期边界划分，并过滤验证或测试集中在训练图中未出现的用户和物品。约 $8{:}1{:}1$ 是时间轴边界比例，交互点在时间轴上并不均匀，所以实际交互数与该比例不同。完整数据规模见表~\ref{tab:data}。
+
+每条评估记录有一个正物品和 99 个负候选位置。MovieLens 按用户排除已知正反馈并无放回采样。Grocery 保留框架候选文件，其中 14,681 条测试记录有 6,363 条包含重复负物品，重复的高分负物品可能多次挤占正例之前的位置，三种模型共用完全相同的候选表。设正物品在候选中的名次为 $r$，则 HR@$K$ 取 $\mathbf 1[r\le K]$，NDCG@$K$ 取 $\mathbf 1[r\le K]/\log_2(r+1)$，对记录求均值。在单正例设定下，HR 与该条记录的召回率相等。实现将与正例同分的负候选也计在正例之前。
+
+完整实验固定随机种子 2026、64 维嵌入、批大小 2048、Adam 学习率 0.001、正则系数 $10^{-4}$。两个图模型均传播三层，SimGCL 固定 $\epsilon=0.1$、$\tau=0.2$、$\lambda=0.20$。每组最多训练 200 轮，在验证 NDCG@20 连续五轮没有严格提升时停止，并用首个最高分轮次的检查点进行测试。对比训练使用 CPU，运行日志和复算日志随仓库提供。
+
+\section{完整结果与原论文差异}
+
+\begin{table}[htbp]
+\centering
+\caption{完整数据集测试结果。粗体表示各数据集、各指标的最高值。}
+\label{tab:full}
+\begin{tabular}{llrrrr}
+\toprule
+数据集 & 模型 & HR@10 & NDCG@10 & HR@20 & NDCG@20\\
+\midrule
+Grocery & BPRMF & 0.2985 & 0.1455 & 0.3972 & 0.1704\\
+ & LightGCN & 0.3065 & 0.1461 & 0.4154 & 0.1737\\
+ & SimGCL & \textbf{0.4013} & \textbf{0.2528} & \textbf{0.5250} & \textbf{0.2839}\\
+\addlinespace
+MovieLens-1M & BPRMF & 0.4814 & 0.2689 & 0.6785 & 0.3188\\
+ & LightGCN & \textbf{0.4908} & \textbf{0.2766} & \textbf{0.6952} & \textbf{0.3284}\\
+ & SimGCL & 0.2836 & 0.1568 & 0.4202 & 0.1910\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{full_results.pdf}
+\caption{两个完整数据集上的 HR@20 与 NDCG@20。两图使用同一纵轴范围。}
+\label{fig:full}
 \end{figure}
 
-\subsection{BPRMF 与 LightGCN}
+表~\ref{tab:full} 和图~\ref{fig:full} 显示，Grocery 上 SimGCL 的 NDCG@20 比 LightGCN 高 0.1102，HR@20 高 0.1096，说明在该候选协议内命中率与排序质量同时提高。MovieLens 上两指标分别低 0.1374 和 0.2750，说明相同权重并未带来跨数据集的一致收益。Grocery 的最佳与停止轮次为 44 和 49，MovieLens 分别为 1 和 6。图~\ref{fig:training} 显示两条验证曲线的趋势相反。MovieLens 的早停反映该配置在当前划分下没有继续改善，无法据此认定算法本身无法在该数据集上发挥作用。
 
-BPRMF 为每个用户 $u$ 和物品 $i$ 学习向量 $\mathbf e_u,\mathbf e_i$，预测分数为内积
-\begin{equation}
-  \hat y_{ui}=\mathbf e_u^{\top}\mathbf e_i.
-\end{equation}
-对正物品 $i$ 和负物品 $j$，BPR 损失为
-\begin{equation}
-  \mathcal L_{\mathrm{BPR}}
-  =-\sum_{(u,i,j)}\log \sigma(\hat y_{ui}-\hat y_{uj}).
-\end{equation}
-它直接优化正物品相对负物品的排序关系，是本实验最基础的协同过滤基线~\cite{bpr}。
-
-LightGCN~\cite{lightgcn} 将交互数据表示为无向二部图。设 $\widetilde{\mathbf A}=\mathbf D^{-1/2}\mathbf A\mathbf D^{-1/2}$ 为对称归一化邻接矩阵，第 $l$ 层传播为
-\begin{equation}
-  \mathbf E^{(l)}=\widetilde{\mathbf A}\mathbf E^{(l-1)}.
-\end{equation}
-LightGCN 删除了传统 GCN 中的特征变换与非线性激活，只保留邻居聚合，最终表示为各层嵌入的平均。与 BPRMF 相比，它能显式利用多跳协同关系。
-
-\subsection{SimGCL}
-
-SimGCL 的核心判断是：图对比学习带来的主要收益来自 InfoNCE 对表示均匀性的调节，而昂贵的结构增强并非必要。模型仍使用 LightGCN 作为编码器，但在每一层传播后加入随机扰动：
-\begin{align}
-  \bar{\mathbf E}^{(l)} &= \widetilde{\mathbf A}\mathbf E^{(l-1)},\\
-  \mathbf E^{(l)} &= \bar{\mathbf E}^{(l)}+\boldsymbol\Delta^{(l)},\\
-  \boldsymbol\Delta^{(l)}
-  &=\epsilon\,\operatorname{normalize}(\mathbf R^{(l)})
-  \odot\operatorname{sign}(\bar{\mathbf E}^{(l)}),
-  \quad \mathbf R^{(l)}\sim U(0,1).
-\end{align}
-其中 $\epsilon$ 控制噪声的 L2 长度。乘以当前表示的符号后，噪声与原表示处于同一超象限，从而在产生差异的同时避免过大的语义偏移。两次独立噪声传播得到视图 $\mathbf z'$ 与 $\mathbf z''$。按照论文设置，SimGCL 聚合第 1 至第 $L$ 层，跳过第 0 层输入嵌入：
-\begin{equation}
-  \mathbf z=\frac{1}{L}\sum_{l=1}^{L}\mathbf E^{(l)}.
-\end{equation}
-
-对批内同一节点构成正对，其余节点作为负例。归一化表示上的 InfoNCE 为
-\begin{equation}
-  \mathcal L_{\mathrm{CL}}
-  =-\sum_{i\in\mathcal B}
-  \log\frac{\exp(\mathbf z_i'^{\top}\mathbf z_i''/\tau)}
-  {\sum_{j\in\mathcal B}\exp(\mathbf z_i'^{\top}\mathbf z_j''/\tau)},
-\end{equation}
-其中 $\tau$ 为温度。实现分别计算用户侧和正物品侧损失，批内重复 ID 只保留一次，修订实现将作者 QRec 代码中的各项求和除以相同的交互批大小 $|\mathcal B|$，联合目标为
-\begin{equation}
-  \mathcal L
-  =\frac{1}{|\mathcal B|}\left[\mathcal L_{\mathrm{BPR}}
-  +\lambda\left(\mathcal L_{\mathrm{CL}}^{u}
-  +\mathcal L_{\mathrm{CL}}^{i}\right)
-  +\frac{\beta}{2}\sum_{(u,i,j)\in\mathcal B}
-  \left(\lVert\mathbf e_u\rVert_2^2+\lVert\mathbf e_i\rVert_2^2+\lVert\mathbf e_j\rVert_2^2\right)\right].
-\end{equation}
-
-式中正则项使用无扰动传播后的批内嵌入，推荐基线沿用 ReChorus 的优化器权重衰减。
-
-\section{系统实现}
-
-\subsection{模型接入}
-
-SimGCL 的实现包含以下关键步骤：
-
-\begin{itemize}
-  \item 使用训练集点击集合构造用户--物品二部图，并生成稀疏对称归一化邻接矩阵；
-  \item 将邻接矩阵注册为 PyTorch buffer，使模型执行 \texttt{to(device)} 时图结构与参数同步迁移；
-  \item 推荐分支使用无噪声传播，训练阶段额外执行两次独立噪声传播；
-  \item 对用户 ID 和正物品 ID 分别去重，避免同一节点在批内被错误地当作自身负例；
-  \item 使用交叉熵计算批内 InfoNCE，再按交互批大小统一归一化；
-  \item 单独保存 \texttt{pos\_item\_id}，避免 Runner 随机打乱候选位置后丢失真实正物品。
-\end{itemize}
-
-上游 LightGCN 的稀疏邻接矩阵原先被无条件移动到 CUDA，CPU 环境会直接失败。本项目将其改为模块 buffer，从而同时支持 CPU 和 GPU。
-
-\subsection{数据预处理}
-
-MovieLens-1M 预处理脚本读取 \texttt{ratings.dat}，保留评分不低于 4 的正反馈，执行正反馈 5-core 过滤，加入小时、星期和时间段上下文，再按全局日期约 8:1:1 划分训练、验证和测试。只保留训练中出现过的验证/测试用户与物品，并为每个验证/测试正例从该用户各划分均无正反馈的物品中无放回采样 99 个。脚本固定随机种子并输出 ID 映射和统计 JSON。
-
-需要明确区分实验协议：2022 年 ReChorus 论文采用逐用户留一法，而本项目遵循当前 ReChorus 2.0 随附的 MovieLens Top-K notebook；SimGCL 原论文则采用 7:1:2 划分和全物品排序。因此本文关注同一框架内部的公平比较，不直接复刻原论文表格的绝对数值。
-
-\subsection{中断恢复与可审计性}
-
-修订后的运行器按训练参数、源码、环境版本和输入数据的指纹区分实验。已完成的实验在检查点通过哈希校验后可复用。每轮把当前模型、最佳模型、Adam、验证历史和随机状态写入同一断点，再原子替换旧文件。恢复轮次取自断点。累计预算按每次子进程的实际墙钟时间记账，包括启动、评估、保存和未完成轮次；运行器被强制终止时保留当次预留预算。
-
-训练日志、最佳检查点、完整轮状态、汇总 CSV 与状态 JSON 分目录保存。曾经发生过人工暂停的旧日志和模型保存在 \path{results_full_cpu/interrupted}，不会覆盖最终连续运行结果。
-
-\section{实验设计}
-
-\subsection{数据集}
-
-\begin{table}[H]
-  \centering
-  \caption{完整数据集统计}
-  \label{tab:full-data}
-  \begin{tabular}{lrrrrr}
-    \toprule
-    数据集 & 用户数 & 物品数 & 训练交互 & 验证交互 & 测试交互\\
-    \midrule
-    Grocery & 14,681 & 8,713 & 121,892 & 14,681 & 14,681\\
-    MovieLens-1M & 6,032 & 3,125 & 568,731 & 2,589 & 2,877\\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-为了先验证代码正确性并控制试错成本，还构造了两个确定性 CPU 子集。
-
-\begin{table}[H]
-  \centering
-  \caption{资源受限子集统计}
-  \label{tab:pilot-data}
-  \begin{tabular}{lrrrrr}
-    \toprule
-    数据集 & 用户数 & 物品数 & 训练交互 & 验证交互 & 测试交互\\
-    \midrule
-    Grocery\_Pilot & 500 & 2,978 & 4,211 & 500 & 500\\
-    ML\_1M\_Pilot & 100 & 2,645 & 26,745 & 1,226 & 772\\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\subsection{参数设置}
-
-\begin{table}[H]
-  \centering
-  \caption{主要实验参数}
-  \label{tab:settings}
-  \begin{tabularx}{\textwidth}{lXX}
-    \toprule
-    设置 & 资源受限子集 & 完整数据\\
-    \midrule
-    随机种子 & 2026 & 2026\\
-    嵌入维度 & 32 & 64\\
-    图传播层数 & 2 & 3\\
-    batch size & 1024 & 2048\\
-    优化器与学习率 & Adam，0.001 & Adam，0.001\\
-    L2 系数 & $10^{-4}$ & $10^{-4}$\\
-    最大轮次 & 10 & 200\\
-    早停 patience & 3 & 5；早期两组历史基线为 10\\
-    SimGCL & $\tau=0.2,\epsilon=0.1$ & $\lambda=0.2,\tau=0.2,\epsilon=0.1$\\
-    评价 & 1 正例 + 99 负例 & 1 正例 + 99 负例\\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
-历史 Grocery 对比中，BPRMF 与 LightGCN 使用 patience=10，最佳轮次为 23 和 25。使用旧早停函数和记录的验证指标回放时，patience=5 分别在第 20 和第 10 轮触发，早于历史最佳轮次。修订实验统一采用连续五轮验证 NDCG@20 未严格提升时停止，并保留第一个达到最佳值的模型。
-
-子集调参只依据验证集 NDCG@20，搜索 $\lambda\in\{0.01,0.05\}$ 与 \texttt{include\_ego}$\in\{0,1\}$，不读取测试指标进行选参。完整数据使用统一参考配置 $\lambda=0.2$，目的是在有限 CPU 预算下进行受控对比。SimGCL 原论文并不存在适用于所有数据集的固定最优 $\lambda$，因此本文不把该设置称为论文最优参数。
-
-\subsection{评价指标}
-
-每个评价列表只有一个正例，因此 HR@K 与 Recall@K 数值等价。设正例排序为 $r$，则
-\begin{align}
-  \mathrm{HR@K} &= \mathbb I(r\le K),\\
-  \mathrm{NDCG@K} &= \frac{\mathbb I(r\le K)}{\log_2(r+1)}.
-\end{align}
-本文报告 HR@10、NDCG@10、HR@20 和 NDCG@20，并以验证集 NDCG@20 选择最佳检查点与执行早停。
-
-\section{实验过程}
-
-实验按以下顺序进行：
-
-\begin{enumerate}
-  \item 阅读 SimGCL 与 ReChorus 论文，确定模型公式、框架接口和评价方式；
-  \item 实现 SimGCL，修复 LightGCN 的 CPU 兼容问题；
-  \item 编写 MovieLens 确定性预处理与子集构造脚本；
-  \item 在两个子集上运行 BPRMF、LightGCN 和 SimGCL，验证前向、反向与结果汇总；
-  \item 仅使用验证集完成小网格调参；
-  \item 在两个完整数据集上依次运行三种模型，并保存日志与检查点；
-  \item 对 MovieLens SimGCL 的人工中断进行审计。发现旧检查点未保存 Adam 状态后，废弃该续跑结果，并从随机种子 2026 重新连续运行；
-  \item 独立加载最终检查点进行只评估复算，并执行全部自动测试。
-\end{enumerate}
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.96\textwidth]{fig2_experiment_process.png}
-  \caption{实验执行与中断审计流程。旧断点缺少优化器状态时，不将续跑结果作为最终结果。}
-  \label{fig:experiment-process}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{validation_curves.pdf}
+\caption{固定权重下两组 SimGCL 完整实验的验证曲线。标记为最佳轮次，曲线终点为早停轮次。两图纵轴范围不同。}
+\label{fig:training}
 \end{figure}
 
-连续重跑的 MovieLens SimGCL 在第 1--6 轮上的验证 NDCG@20 依次为 0.2059、0.1975、0.1957、0.1957、0.1908 和 0.1939。第 1 轮为最佳，之后连续 5 轮未提升，因此第 6 轮结束时触发早停。连续运行与旧的权重续跑在第 2 轮损失上已经出现差异，说明重新运行是必要的。
+\begin{table}[htbp]
+\centering
+\caption{原论文与本实验的主要协议差异}
+\label{tab:protocol}
+\small
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+因素 & SimGCL 原论文第 4 节 & 本文完整数据实验\\
+\midrule
+数据与划分 & Douban-Book、Yelp2018、Amazon-Book，训练、验证、测试按 $7{:}1{:}2$ 划分 & Amazon Grocery 与 MovieLens-1M，按框架数据协议，后者按日期划分\\
+评价 & 对全物品排序，按 Recall@20、NDCG@20 报告 & 每条记录一个正例和 99 个负候选位置，报告 HR、NDCG\\
+实验设置 & 每组运行五次并取平均，以网格搜索选择配置 & 完整比较使用一个种子和固定对比权重，验证集早停\\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.82\textwidth]{fig3_early_stop_curve.png}
-  \caption{MovieLens-1M 上 SimGCL 连续重跑的验证曲线。最佳轮次后连续 5 轮未提升，于第 6 轮终止。}
-  \label{fig:early-stop}
+例如，原论文表 3 中，三层 SimGCL 在 Amazon-Book 上将 NDCG@20 从 LightGCN 的 0.0318 提高至 0.0414。Amazon-Book 和 Grocery 的目录、行为和训练图不同。本实验的候选排序只包含采样池，一些在全物品设置中能排到正例前面的物品不会出现在此池里。加上单条记录的相关性集合和归一化分母不同，0.2839 与 0.0414 的差值无法解释为复现误差或能力提升。表~\ref{tab:protocol} 的区别也让跨论文比较失去控制条件。可以比较的是同一协议下的模型排序和增益方向。Grocery 的增益方向与该论文观察一致，MovieLens 则给出了本实验协议下的反例。
+
+MovieLens 的日期划分让测试期远小于训练期，用户活跃度和物品热度变化可能使前后时期分布不同。另一方面，$\lambda$ 是排序与辅助目标之间的直接系数，改变它无需同时更改数据处理。由于本实验没有交叉控制时间划分，也没有测量两项梯度的夹角，上述因素只能作为解释假设。下节用固定划分的单因素对照检验权重解释。
+
+\section{改进方案与配对验证}
+
+\subsection{用验证集选择对比损失权重}
+
+本方案把完整实验固定的 $\lambda=0.20$ 作为参照，从小规模验证搜索已有候选中取 $\lambda=0.01$ 作为较低权重。较小的 $\lambda$ 让排序梯度在联合目标中占据更大相对权重，同时保留表示增强信号。该改进直接复用模型参数 \texttt{--cl\_rate}，不增加网络参数或推理计算。在新数据集上可先用固定划分的验证 NDCG@20 从这两个值中选择候选，再锁定配置评价测试集。若两个候选在不同种子间表现不稳定，应扩大验证搜索范围而非根据测试结果选参。
+
+验证使用固定的 Grocery 子集（500 名用户、4,211 条训练交互）与 MovieLens 子集（100 名用户、26,745 条训练交互）。每个数据集使用种子 2026、2027、2028，各自配对运行两个权重，共 12 次训练。每对保持数据、负候选、层数、随机种子及其他训练设置一致，包括 32 维、两层传播、不合入第零层、批大小 1024、最多 10 轮、早停耐心值 3，以及与完整实验相同的 $\tau$、$\epsilon$、学习率和正则系数。验证集用于选择最佳训练轮次和比较两种权重。测试指标用于报告选定配置的表现和参照差值。
+
+\subsection{实验结果与适用边界}
+
+\begin{table}[htbp]
+\centering
+\caption{子集对比损失权重实验。显示三个训练种子的均值与样本标准差。}
+\label{tab:ablation}
+\small
+\begin{tabular}{lrrr}
+\toprule
+数据集 & $\lambda$ & 验证 NDCG@20 & 测试 NDCG@20\\
+\midrule
+\AblationRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{lambda_ablation.pdf}
+\caption{对比权重前后配对的测试 NDCG@20。细线连接同一种子的两个结果，粗线表示均值。两图独立设置纵轴。}
+\label{fig:ablation}
 \end{figure}
 
-\section{历史实验结果与分析}
+表~\ref{tab:ablation} 中，较低权重在两个子集上的平均验证 NDCG@20 都更高，因此验证比较均倾向于 $\lambda=0.01$。与参照配置相比，Grocery 和 MovieLens 的平均测试 NDCG@20 分别变化 \GroceryDelta{} 和 \MovieDelta{}，图~\ref{fig:ablation} 中的六对结果方向一致。MovieLens 降低权重后的测试标准差更大，说明提升幅度还受训练随机性影响。该结果支持把较低权重纳入验证搜索，尚不足以解释完整 MovieLens 对比中全部性能差距。
 
-\subsection{资源受限子集结果}
-
-\begin{table}[H]
-  \centering
-  \caption{资源受限子集测试结果}
-  \label{tab:pilot-results}
-  \small
-  \begin{tabular}{llrrrr}
-    \toprule
-    数据集 & 模型 & HR@10 & NDCG@10 & HR@20 & NDCG@20\\
-    \midrule
-    Grocery\_Pilot & BPRMF & 0.0840 & 0.0389 & 0.1880 & 0.0645\\
-    Grocery\_Pilot & LightGCN & \textbf{0.1260} & \textbf{0.0586} & \textbf{0.2120} & \textbf{0.0801}\\
-    Grocery\_Pilot & SimGCL（调优） & 0.0960 & 0.0471 & 0.1740 & 0.0665\\
-    \midrule
-    ML\_1M\_Pilot & BPRMF & 0.4106 & \textbf{0.2205} & \textbf{0.6166} & \textbf{0.2720}\\
-    ML\_1M\_Pilot & LightGCN & \textbf{0.4158} & 0.2159 & 0.6075 & 0.2641\\
-    ML\_1M\_Pilot & SimGCL（调优） & 0.1244 & 0.0518 & 0.2370 & 0.0800\\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-Grocery 子集上，LightGCN 四项指标均最高，说明图传播即使在较小数据上也能利用协同关系。SimGCL 把 $\lambda$ 从 0.2 降至 0.01 后，NDCG@20 从 0.0485 提升到 0.0665，提升约 37.1\%，并略高于 BPRMF 的 0.0645。这表明小规模、短训练条件下对比损失权重非常敏感，过强的均匀性约束可能干扰推荐主任务。
-
-MovieLens 子集只有 100 名用户，而 InfoNCE 的批内负例正是其他用户或物品。用户数量过少会降低对比负例的多样性，再加上最多 10 轮和较小嵌入维度，使 SimGCL 明显落后。该现象主要说明资源受限子集不适合验证论文中的最终性能结论，但可以用于发现实现错误和观察超参数行为。
-
-\subsection{完整数据历史结果}
-
-\begin{table}[H]
-  \centering
-  \caption{完整数据历史测试结果}
-  \label{tab:full-results}
-  \small
-  \begin{tabular}{llrrrr}
-    \toprule
-    数据集 & 模型 & HR@10 & NDCG@10 & HR@20 & NDCG@20\\
-    \midrule
-    Grocery & BPRMF & 0.3007 & 0.1467 & 0.3990 & 0.1716\\
-    Grocery & LightGCN & \textbf{0.3065} & 0.1467 & \textbf{0.4186} & 0.1750\\
-    Grocery & SimGCL & 0.2773 & \textbf{0.1761} & 0.3896 & \textbf{0.2042}\\
-    \midrule
-    MovieLens-1M & BPRMF & 0.4814 & 0.2689 & 0.6785 & 0.3188\\
-    MovieLens-1M & LightGCN & \textbf{0.4908} & \textbf{0.2766} & \textbf{0.6952} & \textbf{0.3284}\\
-    MovieLens-1M & SimGCL & 0.2781 & 0.1551 & 0.4140 & 0.1893\\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.98\textwidth]{fig4_full_results.png}
-  \caption{历史完整数据的 HR@20 与 NDCG@20 对比（每行 1 个正例和 99 个负候选）。}
-  \label{fig:full-results}
-\end{figure}
-
-Grocery 完整数据上，SimGCL 的 NDCG@20 为 0.2042，相比 LightGCN 的 0.1750 提升约 16.7\%，相比 BPRMF 的 0.1716 提升约 19.0\%。然而其 HR@20 为 0.3896，低于 LightGCN 的 0.4186。这两项指标分别反映命中比例和排序折扣后的得分。单次比较未直接测量表示均匀性，且该组历史运行采用了不同的早停设置。
-
-MovieLens-1M 上，LightGCN 的四项指标均最高，BPRMF 次之，SimGCL 明显落后。连续重跑后的 SimGCL 测试 NDCG@20 为 0.1893，而 LightGCN 为 0.3284。可能原因包括：固定 $\lambda=0.2$ 未经过完整验证集搜索；ReChorus 的候选采样协议与原论文全物品排序不同；MovieLens 时间划分具有明显分布漂移；以及只运行一个随机种子。由于三个模型在本数据集上使用相同输入和评价候选，框架内比较仍然有效，但不能将差异简单解释为 SimGCL 理论无效。
-
-\subsection{运行与早停情况}
-
-\begin{table}[H]
-  \centering
-  \caption{完整实验最佳轮次与停止轮次}
-  \label{tab:epochs}
-  \begin{tabular}{llrrl}
-    \toprule
-    数据集 & 模型 & 最佳轮次 & 停止轮次 & patience\\
-    \midrule
-    Grocery & BPRMF & 23 & 32 & 10（历史运行）\\
-    Grocery & LightGCN & 25 & 34 & 10（历史运行）\\
-    Grocery & SimGCL & 30 & 34 & 5\\
-    MovieLens-1M & BPRMF & 1 & 6 & 5\\
-    MovieLens-1M & LightGCN & 1 & 6 & 5\\
-    MovieLens-1M & SimGCL & 1 & 6 & 5\\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-历史规范日志中完整轮次的训练时间合计为 10,160.5 秒，即约 2.822 小时，包含部分保留的失败尝试。该统计仅依据训练日志可核对的轮次。MovieLens SimGCL 连续重跑耗时约 5,842 秒，是 CPU 环境中最耗时的一组。
-
-\section{修订实验复跑}
-
-修订实验保持数据划分、候选集合和随机种子 2026。六组完整数据运行统一使用连续五轮验证 NDCG@20 未提升的早停规则，均独立加载最佳检查点复算了测试指标。
-
-\begin{table}[H]
-  \centering
-  \caption{修订后的完整数据测试指标}
-  \begin{tabular}{llrrrr}
-    \toprule
-    数据集 & 模型 & 最佳轮次 & 停止轮次 & HR@20 & NDCG@20 \\
-    \midrule
-    Grocery & BPRMF & 16 & 21 & 0.3972 & 0.1704 \\
-    Grocery & LightGCN & 6 & 11 & 0.4154 & 0.1737 \\
-    Grocery & SimGCL & 44 & 49 & 0.5250 & 0.2839 \\
-    MovieLens-1M & BPRMF & 1 & 6 & 0.6785 & 0.3188 \\
-    MovieLens-1M & LightGCN & 1 & 6 & 0.6952 & 0.3284 \\
-    MovieLens-1M & SimGCL & 1 & 6 & 0.4202 & 0.1910 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-修订后，Grocery 上 SimGCL 的测试 NDCG@20 为 0.2839，LightGCN 为 0.1737。MovieLens-1M 上，固定超参数的 SimGCL 为 0.1910，LightGCN 为 0.3284。修订实验同时改变了 SimGCL 的损失和早停设置，因此历史与修订结果的差异不能归因于单个因素。
-
-两个 Pilot 子集也已完成对比和验证集选参。Grocery Pilot 中调优后的 SimGCL 测试 NDCG@20 为 0.0728，LightGCN 为 0.0801。MovieLens Pilot 中调优后的 SimGCL 测试 NDCG@20 为 0.2742，BPRMF 为 0.2720。子集数据见 \path{experiments/results_corrected/final_results.csv}，完整数据见 \path{experiments/results_full_cpu_corrected/results.csv}。
-
-\section{正确性验证与工程改进}
-
-本项目不仅检查程序能否运行，还对公式与实验结果进行可审计验证：
-
-\begin{itemize}
-  \item 验证单层噪声差向量的 L2 长度等于 $\epsilon$，并且与传播表示位于同一超象限；
-  \item 验证两次扰动视图不同，推理阶段不构造对比视图；
-  \item 用显式矩阵公式复算 InfoNCE，并与模型函数输出比较；
-  \item 验证批内重复用户和物品只参与一次对比；
-  \item 验证 SimGCL 与 LightGCN 在 CPU 上能够完成前向、反向和有限梯度更新；
-  \item 验证 MovieLens 的时间划分、ID 重映射以及负例与已交互集合不相交；
-  \item 验证累计预算跨日志生效；
-  \item 验证完整续跑状态能够恢复模型、Adam、验证历史与随机数状态；
-  \item 独立启动只评估进程加载正式 SimGCL 检查点，复算结果与汇总 CSV 完全一致。
-\end{itemize}
-
-修订后共有 15 项自动测试通过。工程上的主要改进包括：完成 SimGCL 的 ReChorus 原生接入；修复 LightGCN 的硬编码 CUDA；建立确定性数据脚本；将试验、调参和最终汇总分离；增加累计时间限制；保存完整断点状态；保留旧结果以支持审计；并统一 CPU/GPU 脚本的 patience=5。
-
-\section{局限性与进一步工作}
-
-本实验已经满足课程要求的“两个数据集、两个以上同类基线、统一框架对比”，但与论文级严格复现仍有差距：
-
-\begin{enumerate}
-  \item 只使用随机种子 2026，没有按 SimGCL 原论文重复 5 次并报告均值和标准差；
-  \item 采用 99 负例采样评价，而原论文采用全物品排序；
-  \item 完整数据只使用固定 $\lambda=0.2$，未在完整验证集上搜索 $\lambda$、$\epsilon$ 与层数；
-  \item 历史 Grocery 两个基线使用 patience=10，其余使用 patience=5。回放日志确认早停设置会影响可选模型轮次；
-  \item 历史同一随机种子的两次第一轮验证 HR@20 相差约 0.0019，日志中的 NDCG@20 保留四位小数后相同，现有记录无法确定差异来源；
-  \item 尚未进行长尾物品分组、表示均匀性和流行度偏差分析。
-\end{enumerate}
-
-后续若获得 CUDA 环境，应优先进行完整验证集网格搜索，并用 3--5 个随机种子重复全部模型；同时切换到全物品排序，补充均匀性指标、长尾 Recall/NDCG 和显著性检验。这样才能更接近 SimGCL 原论文的实验结论。
+该实验的重复改变的是模型初始化和训练随机性，三个种子共用同一数据划分与候选集。样本标准差衡量的是本协议下的训练波动，无法代替对跨时间切分、跨用户群或统计显著性的检验。子集的图规模、训练轮数和批次组成与完整数据不同，不能将子集改进量直接代入表~\ref{tab:full}。实际应用应在完整训练集上重新按验证选参，并用全物品排序或更贴近业务的候选池复核。要检验流行度机制，还需按训练期物品度数分组报告排名增益，防止整体指标掩盖长尾效果。
 
 \section{结论}
 
-本文完成了 SimGCL 在 ReChorus 中的实现，并在 Amazon Grocery 与 MovieLens-1M 上同 BPRMF、LightGCN 进行了完整比较。实现遵循论文的逐层噪声、同超象限约束、跳过第 0 层、批内 InfoNCE 与 BPR 联合优化。历史 Grocery 对比中，SimGCL 的 NDCG@20 最高，HR@20 低于 LightGCN。这个观测对应当时各模型的早停设置与训练目标。在 MovieLens-1M 的历史对比中，固定配置的 SimGCL 落后于两个基线。两个数据集上的结果可用于讨论当前协议中的表现差异。
+本文在 ReChorus 完成 SimGCL 的算法复现，并对两个同类推荐模型进行六组对比。完整数据上，SimGCL 在 Grocery 的两项 @20 指标上领先，在 MovieLens-1M 上落后于两种基线。统一框架保证了本项目各模型的候选级比较，原论文使用的不同数据、全物品排序和重复次数限定了数值对照的解释范围。三个训练种子的配对实验为用验证集选择较小对比损失权重提供了初步证据，其收益需要在完整数据和其他划分上进一步检验。
 
-实验过程中发现，只有模型权重的中断续跑不足以保证优化轨迹连续。通过从零重跑、独立检查点评估和完整状态恢复测试，最终结果的可信度得到提高。综上，本项目已形成一套可运行、可复核、可继续扩展的课程实验实现，但其结论应限定在当前 ReChorus 数据与候选采样协议内，不应被表述为对原论文全排序结果的完全复刻。
+\section*{分工与复现资源}
 
-\section*{小组分工}
-\addcontentsline{toc}{section}{小组分工}
-
-
-
-\begin{table}[H]
-  \centering
-  \begin{tabularx}{\textwidth}{lX}
-    \toprule
-    成员 & 主要工作 \\
-    \midrule
-    \underline{鲁越} & 论文阅读、模型实现、实验运行 \\
-    \underline{何天佑} & 结果分析、报告整理 \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
-\appendix
-\section{复现实验命令}
-
-在 \path{ReChorus} 目录安装依赖并运行测试。数据准备见根目录 \path{README.md}：
-\begin{verbatim}
-pip install -r requirements-experiment.txt
-python -m unittest discover -s tests -p "test_*.py" -v
-\end{verbatim}
-
-运行完整 CPU 实验：
-\begin{verbatim}
-python experiments/run_full_cpu.py --time-limit-hours 10 \
-  --epochs 200 --patience 5 --runs-per-invocation 1 --seed 2026
-\end{verbatim}
-
-若有 CUDA 环境，可运行：
-\begin{verbatim}
-powershell -ExecutionPolicy Bypass -File experiments/run_full_gpu.ps1
-\end{verbatim}
-
-修订运行通过 \path{experiments/results_full_cpu_corrected} 输出汇总、预算和各配置的日志与检查点。历史归档包括：
-\begin{itemize}
-  \item \path{experiments/results_full_cpu/results.csv}：完整结果；
-  \item \path{experiments/results_full_cpu/status.json}：累计状态；
-  \item \path{experiments/results_full_cpu/logs}：权威训练日志；
-  \item \path{experiments/results_full_cpu/models}：最佳模型；
-  \item \path{experiments/results_full_cpu/interrupted}：旧中断结果归档。
-\end{itemize}
+鲁越负责论文阅读、模型实现、实验运行。何天佑负责结果分析和报告整理。项目仓库为
+\href{https://github.com/lipengpai/-ReChorus-SimGCL-}{github.com/lipengpai/-ReChorus-SimGCL-}。
+README 提供数据准备、测试、完整实验与权重对照命令。完整结果和独立复算日志在 \path{experiments/results_full_cpu_corrected/}，配对实验原始结果在 \path{experiments/results_lambda_ablation/}。
 
 \begin{thebibliography}{99}
-
-\bibitem{simgcl}
-J. Yu, H. Yin, X. Xia, T. Chen, L. Cui, and Q. V. H. Nguyen.
-\newblock Are Graph Augmentations Necessary? Simple Graph Contrastive Learning for Recommendation.
-\newblock In \emph{Proceedings of SIGIR}, 2022, pp. 1294--1303.
-
-\bibitem{rechorus}
-王晨阳, 任一, 马为之, 张敏, 刘奕群, 马少平.
-\newblock ReChorus：一个综合、高效、易扩展的轻量级推荐算法框架.
-\newblock \emph{软件学报}, 2022, 33(4): 1422--1440.
-
-\bibitem{lightgcn}
-X. He, K. Deng, X. Wang, Y. Li, Y. Zhang, and M. Wang.
-\newblock LightGCN: Simplifying and Powering Graph Convolution Network for Recommendation.
-\newblock In \emph{Proceedings of SIGIR}, 2020, pp. 639--648.
-
-\bibitem{bpr}
-S. Rendle, C. Freudenthaler, Z. Gantner, and L. Schmidt-Thieme.
-\newblock BPR: Bayesian Personalized Ranking from Implicit Feedback.
-\newblock In \emph{Proceedings of UAI}, 2009, pp. 452--461.
-
-\bibitem{infonce}
-A. van den Oord, Y. Li, and O. Vinyals.
-\newblock Representation Learning with Contrastive Predictive Coding.
-\newblock arXiv:1807.03748, 2018.
-
-\bibitem{rechorus2}
-J. Li, H. Li, Z. He, W. Ma, P. Sun, M. Zhang, and S. Ma.
-\newblock ReChorus2.0: A Modular and Task-Flexible Recommendation Library.
-\newblock In \emph{Proceedings of RecSys}, 2024, pp. 454--464.
-
+\small
+\setlength{\itemsep}{0.2em}
+\bibitem{bpr} Rendle S, Freudenthaler C, Gantner Z, Schmidt-Thieme L. BPR: Bayesian Personalized Ranking from Implicit Feedback. In: \emph{UAI}, 2009: 452--461.
+\bibitem{lightgcn} He X, Deng K, Wang X, et al. LightGCN: Simplifying and Powering Graph Convolution Network for Recommendation. In: \emph{SIGIR}, 2020: 639--648.
+\bibitem{sgl} Wu J, Wang X, Feng F, et al. Self-supervised Graph Learning for Recommendation. In: \emph{SIGIR}, 2021: 726--735. \href{https://doi.org/10.1145/3404835.3462862}{doi:10.1145/3404835.3462862}.
+\bibitem{simgcl} Yu J, Yin H, Xia X, et al. Are Graph Augmentations Necessary? Simple Graph Contrastive Learning for Recommendation. In: \emph{SIGIR}, 2022: 1294--1303. \href{https://doi.org/10.1145/3477495.3531937}{doi:10.1145/3477495.3531937}.
+\bibitem{xsimgcl} Yu J, Xia X, Chen T, et al. XSimGCL: Towards Extremely Simple Graph Contrastive Learning for Recommendation. \emph{IEEE Transactions on Knowledge and Data Engineering}, 2024, 36(2): 913--926. \href{https://arxiv.org/abs/2209.02544}{arXiv:2209.02544}.
+\bibitem{lightgcl} Cai X, Huang C, Xia L, Ren X. LightGCL: Simple Yet Effective Graph Contrastive Learning for Recommendation. In: \emph{ICLR}, 2023. \href{https://arxiv.org/abs/2302.08191}{arXiv:2302.08191}.
+\bibitem{lightccf} Zhang Y, Zhang Y, Zhang Y, et al.. Unveiling Contrastive Learning's Capability of Neighborhood Aggregation for Collaborative Filtering. In: \emph{SIGIR}, 2025: 1985--1994. \href{https://arxiv.org/abs/2504.10113}{arXiv:2504.10113}.
+\bibitem{rechorus2} Li J, Li H, He Z, et al.. ReChorus2.0: A Modular and Task-Flexible Recommendation Library. In: \emph{RecSys}, 2024: 454--464. \href{https://arxiv.org/abs/2405.18058}{arXiv:2405.18058}.
 \end{thebibliography}
-
 \end{document}
